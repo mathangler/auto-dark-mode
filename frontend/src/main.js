@@ -430,6 +430,22 @@ function renderHero() {
         const x = cx - rx * Math.cos(ang);
         const y = baseY - ry * Math.sin(ang);
 
+        // The sun sits at the ellipse's parametric angle pi*p, but the lit
+        // path is drawn by ARC LENGTH. On an ellipse those two are not
+        // proportional, so using (totalLength * p) made the line overshoot
+        // the sun in the morning and fall short in the afternoon. Integrate
+        // the ellipse arc up to that angle so both end at the same point.
+        const arcLengthAt = (t) => {
+            const N = 240;
+            const step = (Math.PI * t) / N;
+            let s = 0;
+            for (let i = 0; i < N; i++) {
+                const a = step * (i + 0.5);
+                s += Math.hypot(rx * Math.sin(a), ry * Math.cos(a)) * step;
+            }
+            return s;
+        };
+
         document.documentElement.dataset.night = night ? '1' : '0';
 
         const sun = $('#arcSun');
@@ -465,7 +481,8 @@ function renderHero() {
             // a line running into the disc (and through the crescent's notch)
             // looked like it impaled the sun/moon.
             const gap = night ? 14 : 11;
-            const drawn = Math.max(0, len * p - gap);
+            const fullArc = arcLengthAt(1) || 1;
+            const drawn = Math.max(0, (arcLengthAt(p) / fullArc) * len - gap);
             prog.style.strokeDasharray = len;
             prog.style.strokeDashoffset = len - drawn;
             prog.style.strokeLinecap = 'round';
