@@ -1422,23 +1422,6 @@ async function init() {
     window.addEventListener('resize', layoutAllSegs);
     updateMaxIcon();
 
-    // --- pointer-following specular highlight -----------------------------
-    const glassEls = $$('.glass');
-    let raf = 0, px = 0, py = 0;
-    window.addEventListener('pointermove', (e) => {
-        px = e.clientX; py = e.clientY;
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-            raf = 0;
-            for (const g of glassEls) {
-                const r = g.getBoundingClientRect();
-                if (px < r.left - 60 || px > r.right + 60 || py < r.top - 60 || py > r.bottom + 60) continue;
-                g.style.setProperty('--gx', ((px - r.left) / r.width * 100).toFixed(1) + '%');
-                g.style.setProperty('--gy', ((py - r.top) / r.height * 100).toFixed(1) + '%');
-            }
-        });
-    }, { passive: true });
-
     // Keep the countdown honest without waiting for a state push.
     setInterval(() => { if (status) renderHero(); }, 30000);
 

@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "Auto Dark Mode"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "2.0.3"
+    !define INFO_PRODUCTVERSION "2.0.4"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "Copyright © 2026"

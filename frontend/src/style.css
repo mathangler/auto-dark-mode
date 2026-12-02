@@ -280,24 +280,6 @@ html[data-theme="dark"] .glass::before {
         radial-gradient(90% 90% at 105% 110%, rgba(255, 255, 255, .07), transparent 60%);
     opacity: .9;
 }
-/* Specular highlight that follows the pointer (disabled by reduced-motion). */
-.glass::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: -1;
-    background: radial-gradient(240px 240px at var(--gx, 50%) var(--gy, 0%),
-                rgba(255, 255, 255, .40), rgba(255, 255, 255, .07) 45%, transparent 70%);
-    opacity: 0;
-    transition: opacity .3s ease;
-}
-.glass:hover::after { opacity: 1; }
-html[data-theme="dark"] .glass::after {
-    background: radial-gradient(240px 240px at var(--gx, 50%) var(--gy, 0%),
-                rgba(255, 255, 255, .14), rgba(255, 255, 255, .03) 45%, transparent 70%);
-}
 .glass > * { position: relative; }
 
 /* ---------- hero --------------------------------------------------------- */
@@ -415,12 +397,18 @@ html[data-theme="dark"] .seg__thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, .45), 
     font-size: 12px;
     font-weight: 550;
     border-radius: 7px;
-    cursor: default;
-    transition: color .2s;
+    cursor: pointer;
+    transition: color .18s, background .18s;
     white-space: nowrap;
     padding: 0 6px;
 }
 .seg__btn.is-on { color: var(--text); }
+.seg__btn:hover:not(.is-on) {
+    color: var(--text);
+    background: rgba(120, 128, 145, .10);
+}
+html[data-theme="dark"] .seg__btn:hover:not(.is-on) { background: rgba(255, 255, 255, .07); }
+.seg__btn:active:not(.is-on) { background: rgba(120, 128, 145, .16); }
 .seg__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ---------- panes / fields ---------------------------------------------- */
@@ -464,9 +452,12 @@ input[type="time"] { min-width: 92px; }
 
 /* ---------- switch ------------------------------------------------------- */
 .switch { position: relative; display: inline-block; width: 44px; height: 26px; flex: 0 0 auto; }
-.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: default; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 2; }
 .switch .track { position: absolute; inset: 0; border-radius: 999px; background: rgba(120, 128, 145, .30); transition: background .34s cubic-bezier(.32, 1.25, .5, 1); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .10); }
 .switch .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .05); transition: transform .38s cubic-bezier(.32, 1.35, .5, 1), width .22s ease, box-shadow .3s ease; }
+.switch:hover .track { box-shadow: inset 0 0 0 1.5px rgba(120, 128, 145, .55); }
+.switch:hover .knob { box-shadow: 0 3px 8px rgba(0, 0, 0, .28), 0 0 0 .5px rgba(0, 0, 0, .06); }
+html[data-theme="dark"] .switch:hover .track { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .32); }
 .switch input:checked + .track { background: var(--ok); }
 .switch input:checked + .track + .knob { transform: translateX(18px); }
 .switch input:active + .track + .knob { width: 23px; }
@@ -479,7 +470,7 @@ html[data-theme="dark"] .switch input:not(:checked) + .track { background: rgba(
     font-size: 12.5px;
     font-weight: 550;
     color: var(--text);
-    cursor: default;
+    cursor: pointer;
     background: rgba(120, 128, 145, .13);
     border: 1px solid transparent;
     border-radius: var(--r-sm);
@@ -488,14 +479,26 @@ html[data-theme="dark"] .switch input:not(:checked) + .track { background: rgba(
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    transition: background .15s, transform .12s;
+    transition: background .15s, transform .14s, box-shadow .18s, border-color .18s;
 }
-.btn:hover { background: rgba(120, 128, 145, .20); }
-.btn:active { transform: scale(.97); }
+.btn:hover {
+    background: rgba(120, 128, 145, .20);
+    border-color: rgba(0, 122, 255, .55);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, .12), 0 4px 12px rgba(20, 30, 60, .12);
+    transform: translateY(-1px);
+}
+.btn:active {
+    transform: translateY(0) scale(.97);
+    box-shadow: 0 1px 3px rgba(20, 30, 60, .10);
+}
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn.small { height: 26px; padding: 0 10px; font-size: 11.5px; }
 html[data-theme="dark"] .btn { background: rgba(255, 255, 255, .09); }
-html[data-theme="dark"] .btn:hover { background: rgba(255, 255, 255, .15); }
+html[data-theme="dark"] .btn:hover {
+    background: rgba(255, 255, 255, .15);
+    border-color: rgba(10, 132, 255, .70);
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, .22), 0 4px 14px rgba(0, 0, 0, .30);
+}
 
 /* ---------- select / combobox ------------------------------------------- */
 .select { position: relative; min-width: 148px; }
@@ -513,10 +516,20 @@ html[data-theme="dark"] .btn:hover { background: rgba(255, 255, 255, .15); }
     border-radius: var(--r-sm);
     height: 30px;
     padding: 0 9px;
-    cursor: default;
+    cursor: pointer;
     box-shadow: inset 0 1px 1px rgba(0, 0, 0, .05);
+    transition: background .15s, border-color .15s, box-shadow .15s;
 }
-.select__btn:hover { background: var(--field-bg-focus); }
+.select__btn:hover {
+    background: var(--field-bg-focus);
+    border-color: rgba(0, 122, 255, .55);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, .12);
+}
+html[data-theme="dark"] .select__btn:hover {
+    border-color: rgba(10, 132, 255, .70);
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, .20);
+}
+.select__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 html[data-theme="dark"] .select__btn { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .10); }
 .select__btn svg { width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: .6; transition: transform .2s; }
 .select.is-open { position: relative; z-index: 60; }
@@ -546,7 +559,7 @@ html[data-theme="dark"] .select__menu { box-shadow: 0 22px 48px rgba(0, 0, 0, .6
    clipped by the window and its items cannot be clicked. */
 .select.is-up .select__menu { top: auto; bottom: calc(100% + 5px); transform: translateY(4px) scale(.98); }
 .select.is-up.is-open .select__menu { transform: none; }
-.select__item { height: 28px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; font-size: 12.5px; cursor: default; color: var(--text); }
+.select__item { height: 28px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; font-size: 12.5px; cursor: pointer; color: var(--text); }
 .select__item:hover { background: var(--accent); color: #fff; }
 .select__item.is-on { font-weight: 600; }
 
@@ -578,7 +591,7 @@ html[data-theme="dark"] .combo__list { box-shadow: 0 22px 48px rgba(0, 0, 0, .6)
 .combo.is-open .combo__list { opacity: 1; transform: none; pointer-events: auto; }
 .combo.is-up .combo__list { top: auto; bottom: calc(100% + 5px); transform: translateY(4px); }
 .combo.is-up.is-open .combo__list { transform: none; }
-.combo__opt { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border-radius: 6px; font-size: 12.5px; cursor: default; }
+.combo__opt { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
 .combo__opt .sub { font-size: 11px; color: var(--text-3); margin-left: 8px; }
 .combo__opt:hover, .combo__opt.is-active { background: var(--accent); color: #fff; }
 .combo__opt:hover .sub, .combo__opt.is-active .sub { color: rgba(255, 255, 255, .8); }
