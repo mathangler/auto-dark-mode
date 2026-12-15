@@ -24,8 +24,8 @@ export namespace main {
 	    darkStart?: string;
 	    lightStart?: string;
 	    locationSource: string;
-	    lat?: number;
-	    lon?: number;
+	    lat: number;
+	    lon: number;
 	    city?: string;
 	    autoStart: boolean;
 	    manualTheme: string;
@@ -124,6 +124,10 @@ export namespace main {
 	    closeToTray: boolean;
 	    lang: string;
 	    lastError?: string;
+	    autoPaused: boolean;
+	    pauseUntil?: string;
+	    nextTarget?: string;
+	    polar?: string;
 	    backdrop: string;
 	    update: UpdateInfo;
 	
@@ -148,6 +152,10 @@ export namespace main {
 	        this.closeToTray = source["closeToTray"];
 	        this.lang = source["lang"];
 	        this.lastError = source["lastError"];
+	        this.autoPaused = source["autoPaused"];
+	        this.pauseUntil = source["pauseUntil"];
+	        this.nextTarget = source["nextTarget"];
+	        this.polar = source["polar"];
 	        this.backdrop = source["backdrop"];
 	        this.update = this.convertValues(source["update"], UpdateInfo);
 	    }

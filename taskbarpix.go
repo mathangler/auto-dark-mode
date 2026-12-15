@@ -121,7 +121,7 @@ func sampleTaskbarLuma() (median float64, detail string, ok bool) {
 	}
 	w := r.right - r.left
 	h := r.bottom - r.top
-	if w < 50 || h < 10 || h > 300 || w > 16384 {
+	if !plausibleTaskbarRect(w, h) {
 		return 0, fmt.Sprintf("implausible taskbar rect %dx%d", w, h), false
 	}
 
@@ -149,11 +149,15 @@ func sampleTaskbarLuma() (median float64, detail string, ok bool) {
 		hdcMem, uintptr(unsafe.Pointer(&bmi)), 0, /*DIB_RGB_COLORS*/
 		uintptr(unsafe.Pointer(&bits)), 0, 0)
 	if hbmp == 0 || bits == 0 {
+		if hbmp != 0 {
+			// A bitmap handle without a usable buffer must still be released.
+			procDeleteObject.Call(hbmp)
+		}
 		return 0, "CreateDIBSection failed", false
 	}
 	// Defers run LIFO: deselect -> delete bitmap -> delete DC -> release DC.
 	old, _, _ := procSelectObject.Call(hdcMem, hbmp)
-	if old == 0 || old == 0xFFFFFFFF { // HGDI_ERROR
+	if selectObjectFailed(old) {
 		procDeleteObject.Call(hbmp)
 		return 0, "SelectObject failed", false
 	}
@@ -194,6 +198,22 @@ func sampleTaskbarLuma() (median float64, detail string, ok bool) {
 	}
 	sort.Float64s(vals)
 	return vals[len(vals)/2], dump, true
+}
+
+// plausibleTaskbarRect rejects rectangles that cannot be a taskbar strip: too
+// small to sample, impossibly tall, or so wide that the 32bpp buffer/offset
+// arithmetic would be unreasonable. Kept pure for tests.
+func plausibleTaskbarRect(w, h int32) bool {
+	return w >= 50 && h >= 10 && h <= 300 && w <= 16384
+}
+
+// selectObjectFailed reports whether SelectObject returned an error sentinel.
+// HGDI_ERROR is ((HGDIOBJ)-1): 0xFFFFFFFF only on 32-bit, but all bits set on
+// 64-bit. Comparing against 0xFFFFFFFF misses the failure on amd64, after
+// which BitBlt writes to the DC's default 1x1 bitmap and the sampler reads the
+// untouched DIB (all zeros = "confidently dark").
+func selectObjectFailed(old uintptr) bool {
+	return old == 0 || old == ^uintptr(0)
 }
 
 // Confidence thresholds for skipping the flip. A light bar reads ~200+ and a

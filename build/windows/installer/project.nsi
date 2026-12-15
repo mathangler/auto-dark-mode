@@ -97,6 +97,13 @@ LangString MsgProcessRunning ${LANG_ENGLISH} "${INFO_PRODUCTNAME} is currently r
 LangString MsgProcessRunning ${LANG_SIMPCHINESE} "检测到 ${INFO_PRODUCTNAME} 正在运行。点击“确定”将结束该进程并继续安装，点击“取消”将退出安装程序。"
 LangString MsgClosingProcess ${LANG_ENGLISH} "Closing the running ${INFO_PRODUCTNAME}..."
 LangString MsgClosingProcess ${LANG_SIMPCHINESE} "正在结束运行中的 ${INFO_PRODUCTNAME}..."
+LangString MsgCloseFailed ${LANG_ENGLISH} "Setup could not close the running ${INFO_PRODUCTNAME}. It may be running elevated or blocked by security software. The update was aborted (exit code 66)."
+LangString MsgCloseFailed ${LANG_SIMPCHINESE} "安装程序无法关闭正在运行的 ${INFO_PRODUCTNAME}（可能以管理员身份运行或被安全软件阻止）。更新已中止（退出码 66）。"
+
+# wails.closeRunningApp stops waiting after this many close attempts and
+# aborts instead of looping forever.
+!define CLOSE_APP_MAX_TRIES 20
+Var CloseAppTries
 
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
 #!uninstfinalize 'signtool --file "%1"'
@@ -113,10 +120,36 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 !else
   InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
 !endif # Default installing folder ($PROGRAMFILES is Program Files folder).
+# Reuse the directory a previous install recorded. v2.0.6+ writes
+# InstallLocation to the HKCU uninstall key after a successful install; an
+# explicit /D=... on the command line still takes precedence over this value
+# (NSIS processed /D before reading the key).
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+
+   # Upgrades from v2.0.5 and earlier: those installers did not write
+   # InstallLocation, so the directory the user picked was only recorded as
+   # DisplayIcon ("<dir>\autodark.exe") in the per-user uninstall key. If
+   # $INSTDIR is still the default (no /D=..., no InstallLocation and no
+   # remembered value), adopt that old directory when it still contains the
+   # executable. An explicit /D=... or an already-remembered InstallLocation
+   # moves $INSTDIR away from the default, so this fallback never overrides
+   # the user's choice.
+   SetRegView 64
+   ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+   ${If} $0 == ""
+       ReadRegStr $0 HKCU "${UNINST_KEY}" "DisplayIcon"
+       ${GetParent} "$0" $1
+       ${If} $1 != ""
+       ${AndIf} "$INSTDIR" == "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
+       ${AndIf} ${FileExists} "$1\${PRODUCT_EXECUTABLE}"
+           StrCpy $INSTDIR "$1"
+       ${EndIf}
+   ${EndIf}
+
    !insertmacro MUI_LANGDLL_DISPLAY # ask English / 简体中文 (skipped when silent)
 FunctionEnd
 
@@ -127,6 +160,7 @@ FunctionEnd
 # installs (/S) just close it. Loops until the process is gone or the user
 # aborts, in case the kill fails or the app restarts itself.
 !macro wails.closeRunningApp
+    StrCpy $CloseAppTries 0
     check_running:
     nsExec::ExecToStack `"$SYSDIR\cmd.exe" /C tasklist /NH /FO CSV /FI "IMAGENAME eq ${PRODUCT_EXECUTABLE}" | find /I "${PRODUCT_EXECUTABLE}"`
     Pop $0 # find exit code: 0 = process is running
@@ -138,15 +172,32 @@ FunctionEnd
     MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(MsgProcessRunning)" IDOK close_running
     Abort # user chose Cancel: leave the installer
     close_running:
+    IntOp $CloseAppTries $CloseAppTries + 1
+    IntCmp $CloseAppTries ${CLOSE_APP_MAX_TRIES} close_do_kill close_do_kill close_failed
+    close_do_kill:
     DetailPrint "$(MsgClosingProcess)"
     # No /T here. The in-app updater runs this installer from a helper process
     # that descends from the app, and /T would kill that whole tree — including
     # this installer — before a single file is copied. Killing only the app is
     # enough to release the exe, and it lets the updater finish and relaunch.
     nsExec::Exec `"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"`
-    Pop $0 # taskkill exit code (ignored: the loop re-checks instead)
+    Pop $0 # taskkill exit code: 0 = success; the loop re-checks either way
+    StrCmp $0 "0" taskkill_ok
+      DetailPrint "taskkill exit code $0"
+    taskkill_ok:
     Sleep 500 # give the OS a moment to release the file handles
     Goto check_running
+    close_failed:
+    # Bounded wait (CLOSE_APP_MAX_TRIES * ~500ms): if the app is still running
+    # (e.g. it was started elevated and cannot be killed from this user-level
+    # installer) fail loudly with a non-zero exit code instead of hanging a
+    # silent update forever. The helper records 66 in %TEMP%\autodark-update.result.
+    DetailPrint "$(MsgCloseFailed)"
+    IfSilent close_failed_silent
+    MessageBox MB_OK|MB_ICONSTOP "$(MsgCloseFailed)"
+    close_failed_silent:
+    SetErrorLevel 66
+    Abort
     done:
 !macroend
 
@@ -169,6 +220,10 @@ Section
     !insertmacro wails.associateCustomProtocols
 
     !insertmacro wails.writeUninstaller
+
+    # Remember the actual install directory so future silent updates reuse it
+    # (InstallDirRegKey above) and the uninstaller only touches our own files.
+    WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
 SectionEnd
 
 # Silent installs (/S, used by the updater) never show the MUI finish page, so
@@ -189,9 +244,25 @@ Section "uninstall"
     Pop $0
     Sleep 500
 
+    # Remove the auto-start entry the app may have created; otherwise every
+    # logon keeps trying to start an executable that no longer exists. Only
+    # delete it when it points at THIS installation: another copy (a portable
+    # exe or a second install directory) may legitimately own the same value.
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AutoDarkMode"
+    StrCpy $1 "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\""
+    ${If} $0 == $1
+        DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AutoDarkMode"
+    ${EndIf}
+
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 
-    RMDir /r $INSTDIR
+    # Only delete the files this installer owns. A recursive RMDir /r $INSTDIR
+    # would delete unrelated files when the app was installed into an existing
+    # directory (the directory page and /D= allow arbitrary folders). The
+    # uninstaller itself (uninstall.exe) is removed by
+    # wails.deleteUninstaller below; the final RMDir then removes $INSTDIR
+    # only if it is empty.
+    Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
@@ -200,6 +271,7 @@ Section "uninstall"
     !insertmacro wails.unassociateCustomProtocols
 
     !insertmacro wails.deleteUninstaller
+    RMDir "$INSTDIR"
 
     DeleteRegKey HKCU "Software\${INFO_COMPANYNAME}" # installer language choice
 SectionEnd

@@ -2,10 +2,12 @@ import './style.css';
 
 import {
     GetConfig,
+    GetLang,
     GetVersion,
     SaveConfig,
     GetCities,
     GetState,
+    GetUpdateInfo,
     DetectLocation,
     SetEnabled,
     SetManualTheme,
@@ -41,6 +43,7 @@ const I18N = {
     en: {
         autoSwitch: 'Auto switching',
         autoSave: 'Auto-saved',
+        saving: 'Saving…',
         schedule: 'Schedule',
         modeSolarShort: 'Sunrise / sunset',
         modeFixedShort: 'Fixed times',
@@ -52,6 +55,17 @@ const I18N = {
         darkDuration: 'Dark hours',
         lightDuration: 'Light hours',
         currentPeriod: 'Current period',
+        nextSwitch: 'Next switch',
+        notApplicable: 'Not scheduled',
+        off: 'Off',
+        manualOverride: 'Manual override',
+        autoPausedUntil: 'Changed manually · auto switching paused until',
+        autoPausedNoUntil: 'Changed manually · auto switching paused',
+        pauseResumeHint: 'Until you resume',
+        polarDay: 'Polar day',
+        polarNight: 'Polar night',
+        polarDayValue: 'Light all day',
+        polarNightValue: 'Dark all day',
         labelDarkFrom: 'Dark from',
         labelLightFrom: 'Light from',
         location: 'Location',
@@ -62,15 +76,21 @@ const I18N = {
         selectedCity: 'Selected',
         searchCity: 'Search city…',
         noCity: 'No matching city',
+        activeLocation: 'Active: {source}',
+        locManualInvalid: 'Enter a valid latitude (-90 to 90) and longitude (-180 to 180).',
+        locCityMissing: 'Choose a city first.',
+        locStillUsing: 'Location remains {source}.',
         detectNow: 'Detect now',
         detecting: 'Locating…',
+        detectFailed: "Couldn't detect location",
         locatingPermission: 'Requesting location permission…',
         locatingGetting: 'Getting your location…',
         locatingIpDenied: 'Location permission denied — falling back to IP…',
         locatingIpFallback: 'Unable to get your location — falling back to IP…',
         general: 'General',
-        switchNow: 'Switch now',
-        themeAuto: 'Automatic',
+        themeOverride: 'Theme override',
+        themeOverrideHint: 'Stays active until you choose Follow schedule.',
+        themeAuto: 'Follow schedule',
         themeDark: 'Dark',
         themeLight: 'Light',
         language: 'Language',
@@ -93,6 +113,8 @@ const I18N = {
         installRestart: 'Install & restart',
         installing: 'Installing…',
         updateFailed: 'Check failed',
+        updateActionFailed: 'Update action failed',
+        updateProgress: 'Update progress',
         autoUpdateCheck: 'Check for updates automatically',
         diagnostics: 'Diagnostic log',
         saved: 'Saved',
@@ -113,6 +135,8 @@ const I18N = {
         winMax: 'Maximize',
         winRestore: 'Restore',
         winClose: 'Close',
+        dismissError: 'Dismiss error',
+        sunArc: 'Sun path chart',
         daylightH: 'h',
         daylightM: 'm',
         hours: 'h',
@@ -122,6 +146,7 @@ const I18N = {
     zh: {
         autoSwitch: '自动切换',
         autoSave: '自动保存',
+        saving: '正在保存…',
         schedule: '计划',
         modeSolarShort: '日出 / 日落',
         modeFixedShort: '固定时间',
@@ -133,6 +158,17 @@ const I18N = {
         darkDuration: '深色时长',
         lightDuration: '浅色时长',
         currentPeriod: '当前时段',
+        nextSwitch: '下一次切换',
+        notApplicable: '暂无计划',
+        off: '已关闭',
+        manualOverride: '手动覆盖中',
+        autoPausedUntil: '已手动更改 · 自动切换暂停至',
+        autoPausedNoUntil: '已手动更改 · 自动切换已暂停',
+        pauseResumeHint: '等待手动恢复',
+        polarDay: '极昼',
+        polarNight: '极夜',
+        polarDayValue: '全天浅色',
+        polarNightValue: '全天深色',
         labelDarkFrom: '深色从',
         labelLightFrom: '浅色从',
         location: '位置',
@@ -143,15 +179,21 @@ const I18N = {
         selectedCity: '已选',
         searchCity: '搜索城市…',
         noCity: '没有匹配的城市',
+        activeLocation: '生效中：{source}',
+        locManualInvalid: '请填写有效纬度（-90 至 90）和经度（-180 至 180）。',
+        locCityMissing: '请先选择一个城市。',
+        locStillUsing: '位置仍为{source}。',
         detectNow: '立即探测',
         detecting: '定位中…',
+        detectFailed: '无法获取当前位置',
         locatingPermission: '正在申请定位权限…',
         locatingGetting: '正在获取位置…',
         locatingIpDenied: '未授予定位权限，尝试通过 IP 确定位置…',
         locatingIpFallback: '无法获取当前位置，尝试通过 IP 确定位置…',
         general: '通用',
-        switchNow: '立即切换',
-        themeAuto: '自动',
+        themeOverride: '主题覆盖',
+        themeOverrideHint: '选择“跟随计划”前会一直保持。',
+        themeAuto: '跟随计划',
         themeDark: '深色',
         themeLight: '浅色',
         language: '语言',
@@ -174,6 +216,8 @@ const I18N = {
         installRestart: '安装并重启',
         installing: '正在安装…',
         updateFailed: '检查失败',
+        updateActionFailed: '更新操作失败',
+        updateProgress: '更新进度',
         autoUpdateCheck: '自动检查更新',
         diagnostics: '诊断日志',
         saved: '已保存',
@@ -194,6 +238,8 @@ const I18N = {
         winMax: '最大化',
         winRestore: '还原',
         winClose: '关闭',
+        dismissError: '关闭错误提示',
+        sunArc: '太阳路径图',
         daylightH: '小时',
         daylightM: '分',
         hours: '小时',
@@ -208,14 +254,40 @@ let cities = [];
 let status = null;
 let updateInfo = null;
 let detecting = false;
+let localError = null;
+let dismissedErrorSig = null;
+let lastBackendError = '';
+let updateBusy = '';
+let updateActionError = null;
+let updateReqSeq = 0;
+let updateEventEpoch = 0;
+let stateReqSeq = 0;
+let stateEventEpoch = 0;
 
-const t = (key) => (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+function t(key, vars) {
+    let text = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    if (vars) {
+        text = text.replace(/\{(\w+)\}/g, (_, name) =>
+            (vars[name] === undefined || vars[name] === null) ? `{${name}}` : String(vars[name]));
+    }
+    return text;
+}
+
+function rawError(e) {
+    const raw = typeof e === 'string' ? e : (e && typeof e.message === 'string' ? e.message : '');
+    return raw.trim();
+}
 
 // --- helpers -------------------------------------------------------------
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function systemLang() {
+    const code = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+    return String(code).toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
 
 function fmtCoord(v, kind) {
     if (v === undefined || v === null || isNaN(v)) return '?';
@@ -254,6 +326,27 @@ function fmtClockHM(s) {
     return s || t('nothingYet');
 }
 
+function parseLocalDateTime(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(s || '');
+    if (!m) return null;
+    const date = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0, 0);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function fmtPauseUntil(s) {
+    const d = parseLocalDateTime(s);
+    if (!d) return s || t('nothingYet');
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fmtMinutes(mins) {
+    const total = Math.max(0, Math.min(1440, Number(mins) || 0));
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 // --- theme / backdrop ----------------------------------------------------
 
 function applyTheme(theme) {
@@ -282,20 +375,15 @@ function applyLanguage(effective) {
     $$('[data-i18n-aria]').forEach((node) => node.setAttribute('aria-label', t(node.dataset.i18nAria)));
 
     const det = $('#detectBtnText');
-    if (det && !detecting) det.textContent = t('detectNow');
-
-    // The language picker's own label must show the *selection*, not the
-    // "follow system" placeholder the generic i18n pass just wrote.
-    if (selectState.lang) {
-        const idx = selectState.lang.items.findIndex((i) => i.classList.contains('is-on'));
-        if (idx >= 0) setSelect('lang', idx);
-    }
+    if (det) det.textContent = t(detecting ? 'detecting' : 'detectNow');
 
     // City labels differ per language: re-render, keeping the filter.
     const input = $('#cityInput');
     if (input) renderCityList(input.value);
     renderCityPicked();
 
+    updateAutoSaveHints();
+    updateLocDraftNote();
     renderHero();
     if (status) renderStatus();
     // The updater line is composed from translated fragments (not a plain
@@ -315,15 +403,25 @@ function renderStatus() {
     if (status.backdrop) applyBackdrop(status.backdrop);
     if (status.lang && status.lang !== lang) applyLanguage(status.lang);
 
-    if (status.manualTheme && status.manualTheme !== (cfg && cfg.manualTheme)) {
+    const themeSeg = segState.theme;
+    const themeBusy = themeSeg && themeSeg.btns.some(isBusy);
+    if (status.manualTheme && status.manualTheme !== (cfg && cfg.manualTheme) && !themeBusy) {
         if (cfg) cfg.manualTheme = status.manualTheme;
         setSeg('theme', ['auto', 'dark', 'light'].indexOf(status.manualTheme));
     }
-    if (status.enabled !== undefined && $('#enabled')) {
-        $('#enabled').checked = !!status.enabled;
-    }
-    if (status.autoStart !== undefined && $('#autoStart')) $('#autoStart').checked = !!status.autoStart;
-    if (status.closeToTray !== undefined && $('#closeTray')) $('#closeTray').checked = !!status.closeToTray;
+
+    // A pushed state may be older than a setting request that is still in
+    // flight. Do not roll a busy control back; its own success/failure path
+    // will reconcile from the authoritative state.
+    const syncCheck = (sel, key) => {
+        const el = $(sel);
+        if (!el || isBusy(el) || status[key] === undefined) return;
+        el.checked = !!status[key];
+        if (cfg) cfg[key] = !!status[key];
+    };
+    syncCheck('#enabled', 'enabled');
+    syncCheck('#autoStart', 'autoStart');
+    syncCheck('#closeTray', 'closeToTray');
 
     // Badge
     const dark = status.currentTheme === 'dark';
@@ -337,9 +435,12 @@ function renderStatus() {
     const rise = minutesOfDay(status.sunrise);
     const set = minutesOfDay(status.sunset);
     const dayLen = (rise !== null && set !== null) ? (set - rise + 1440) % 1440 : 0;
-    $('#daylight').textContent = dayLen > 0
-        ? `${Math.floor(dayLen / 60)} ${t('daylightH')} ${String(dayLen % 60).padStart(2, '0')} ${t('daylightM')}`
-        : t('nothingYet');
+    const polar = status.polar === 'day' || status.polar === 'night';
+    $('#daylight').textContent = polar
+        ? t(status.polar === 'day' ? 'polarDay' : 'polarNight')
+        : (dayLen > 0
+            ? `${Math.floor(dayLen / 60)} ${t('daylightH')} ${String(dayLen % 60).padStart(2, '0')} ${t('daylightM')}`
+            : t('nothingYet'));
 
     // Location read-outs
     const loc = status.location || {};
@@ -348,19 +449,13 @@ function renderStatus() {
         ? loc.error
         : (loc.lat !== undefined ? `${fmtCoord(loc.lat, 'lat')}, ${fmtCoord(loc.lon, 'lon')}` : t('nothingYet'));
     if ($('#locHint')) {
-        $('#locHint').textContent = loc.source ? t('src' + cap(loc.source)) : '';
+        $('#locHint').textContent = loc.source
+            ? t('activeLocation', { source: t('src' + cap(loc.source)) })
+            : '';
     }
 
-    // Error note
-    const err = status.lastError || '';
-    const errEl = $('#noteError');
-    if (err) {
-        $('#noteErrorText').textContent = err;
-        errEl.classList.add('is-on');
-    } else if (!detecting) {
-        errEl.classList.remove('is-on');
-    }
-
+    updateLocDraftNote();
+    renderErrorBanner();
     renderHero();
 }
 
@@ -371,38 +466,70 @@ function renderHero() {
     const mode = status.mode || (cfg && cfg.mode) || 'solar';
     document.documentElement.dataset.mode = mode;
 
-    // Countdown to the next transition ("YYYY-MM-DD HH:MM", local time).
-    // The label describes the NEXT target: if we are dark now, the upcoming
-    // switch is to light (and vice versa) — using desiredTheme here said
-    // "dark in 7 hours" at 00:25, which was backwards.
-    const nextIsLight = status.currentTheme === 'dark';
-    $('#cdLabel').textContent = nextIsLight ? t('toLight') : t('toDark');
-
-    let cd = t('nothingYet');
-    if (status.nextTransition) {
-        const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(status.nextTransition);
-        if (m) {
-            const target = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0, 0);
-            cd = fmtDuration(target - now);
+    // Countdown / auto-switching state. nextTarget is the actual theme of the
+    // next scheduled boundary; it must not be derived by inverting the current
+    // theme (manual overrides and paused schedules make that wrong).
+    let cdLabel = t('nextSwitch');
+    let cdValue = t('notApplicable');
+    let cdResolved = false;
+    if (status.autoPaused) {
+        cdResolved = true;
+        if (status.pauseUntil) {
+            cdLabel = t('autoPausedUntil');
+            cdValue = fmtPauseUntil(status.pauseUntil);
+        } else {
+            cdLabel = t('autoPausedNoUntil');
+            cdValue = t('pauseResumeHint');
+        }
+    } else if (!status.enabled) {
+        cdResolved = true;
+        cdLabel = t('autoSwitch');
+        cdValue = t('off');
+    } else if (status.manualTheme && status.manualTheme !== 'auto') {
+        cdResolved = true;
+        cdLabel = t('manualOverride');
+        cdValue = status.manualTheme === 'dark' ? t('themeDark') : t('themeLight');
+    } else if (status.nextTransition && (status.nextTarget === 'dark' || status.nextTarget === 'light')) {
+        const target = parseLocalDateTime(status.nextTransition);
+        if (target) {
+            cdResolved = true;
+            cdLabel = status.nextTarget === 'light' ? t('toLight') : t('toDark');
+            cdValue = fmtDuration(target - now);
         }
     }
-    $('#cdValue').textContent = cd;
+    if (!cdResolved && (status.polar === 'day' || status.polar === 'night')) {
+        cdLabel = status.polar === 'day' ? t('polarDay') : t('polarNight');
+        cdValue = status.polar === 'day' ? t('polarDayValue') : t('polarNightValue');
+    }
+    $('#cdLabel').textContent = cdLabel;
+    $('#cdValue').textContent = cdValue;
 
-    // Chips
+    // Chips are built with DOM APIs: these strings come from backend state and
+    // must never be parsed as HTML (a local config edit could reach the Wails
+    // bridge through an innerHTML sink).
     const chips = [];
+    const addChip = (key, value) => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.append(document.createTextNode(t(key) + ' '));
+        const strong = document.createElement('b');
+        strong.textContent = value;
+        chip.append(strong);
+        chips.push(chip);
+    };
     if (mode === 'solar') {
-        chips.push(`<span class="chip">${t('sunrise')} <b>${fmtClockHM(status.sunrise)}</b></span>`);
-        chips.push(`<span class="chip">${t('sunset')} <b>${fmtClockHM(status.sunset)}</b></span>`);
+        addChip('sunrise', fmtClockHM(status.sunrise));
+        addChip('sunset', fmtClockHM(status.sunset));
     } else {
-        chips.push(`<span class="chip">${t('labelDarkFrom')} <b>${status.darkStart || '19:00'}</b></span>`);
-        chips.push(`<span class="chip">${t('labelLightFrom')} <b>${status.lightStart || '07:00'}</b></span>`);
+        addChip('labelDarkFrom', status.darkStart || '19:00');
+        addChip('labelLightFrom', status.lightStart || '07:00');
     }
     const loc = status.location || {};
-    if (loc.source) chips.push(`<span class="chip">${t('locSource')} <b>${t('src' + cap(loc.source))}</b></span>`);
-    if (loc.lat !== undefined && !loc.error) {
-        chips.push(`<span class="chip">${t('statusCoords')} <b>${fmtCoord(loc.lat, 'lat')}, ${fmtCoord(loc.lon, 'lon')}</b></span>`);
+    if (loc.source) addChip('locSource', t('src' + cap(loc.source)));
+    if (loc.lat !== undefined && loc.lat !== null && !loc.error) {
+        addChip('statusCoords', `${fmtCoord(loc.lat, 'lat')}, ${fmtCoord(loc.lon, 'lon')}`);
     }
-    $('#heroChips').innerHTML = chips.join('');
+    $('#heroChips').replaceChildren(...chips);
 
     // Sun arc (solar) / timeline (fixed). The solar day may wrap local
     // midnight (a far-away location seen from this clock), so both the day
@@ -476,6 +603,7 @@ function renderHero() {
 
         const prog = $('#arcProg');
         if (prog) {
+            prog.style.display = '';
             const len = prog.getTotalLength ? prog.getTotalLength() : 500;
             // Stop the lit segment at the icon's edge instead of its centre:
             // a line running into the disc (and through the crescent's notch)
@@ -507,9 +635,41 @@ function renderHero() {
             $('#arcLeftTime').textContent = fmtClockHM(status.sunrise);
             $('#arcRightTime').textContent = fmtClockHM(status.sunset);
         }
-    } else {
-        $('#arcLeftTime').textContent = fmtClockHM(status.sunrise);
-        $('#arcRightTime').textContent = fmtClockHM(status.sunset);
+    } else if (mode === 'solar') {
+        // No drawable daylight span: clear any previous sun/moon/progress so a
+        // failed or changed location never leaves stale art on screen.
+        delete document.documentElement.dataset.night;
+        ['#arcSun', '#arcHalo', '#arcMoonG', '#arcProg'].forEach((sel) => {
+            const el = $(sel);
+            if (el) el.style.display = 'none';
+        });
+        const leftLbl = $('#arcLeftLabel');
+        const rightLbl = $('#arcRightLabel');
+        const leftTime = $('#arcLeftTime');
+        const rightTime = $('#arcRightTime');
+        if (status.polar === 'day' || status.polar === 'night') {
+            if (leftLbl) {
+                leftLbl.textContent = t(status.polar === 'day' ? 'polarDay' : 'polarNight');
+                delete leftLbl.dataset.i18n;
+            }
+            if (rightLbl) {
+                rightLbl.textContent = '';
+                delete rightLbl.dataset.i18n;
+            }
+            if (leftTime) leftTime.textContent = '';
+            if (rightTime) rightTime.textContent = '';
+        } else {
+            if (leftLbl) {
+                leftLbl.textContent = t('sunrise');
+                leftLbl.dataset.i18n = 'sunrise';
+            }
+            if (rightLbl) {
+                rightLbl.textContent = t('sunset');
+                rightLbl.dataset.i18n = 'sunset';
+            }
+            if (leftTime) leftTime.textContent = fmtClockHM(status.sunrise);
+            if (rightTime) rightTime.textContent = fmtClockHM(status.sunset);
+        }
     }
 
     // Fixed-time timeline
@@ -533,8 +693,11 @@ function renderHero() {
         const nowMin = now.getHours() * 60 + now.getMinutes();
         const nowEl = $('#tlNow');
         if (nowEl) nowEl.style.left = ((nowMin / 1440) * 100).toFixed(2) + '%';
-        $('#tlTick0').textContent = status.lightStart || '07:00';
-        $('#tlTick1').textContent = status.darkStart || '19:00';
+        // The four evenly spaced ticks show real clock positions for the bar
+        // (0%, 33%, 66%, 100%), not fixed 07:00/13:00/19:00/01:00 labels.
+        $$('.timeline .ticks .tick').forEach((el, i) => {
+            el.textContent = fmtMinutes(i * 480);
+        });
 
         // Keep the card's height stable across panes: the fixed pane shows the
         // same number of rows as the solar one, with the two durations.
@@ -573,67 +736,228 @@ function renderForm() {
 
     $('#darkStart').value = cfg.darkStart || '19:00';
     $('#lightStart').value = cfg.lightStart || '07:00';
-    $('#lat').value = (cfg.lat && cfg.lat !== 0) ? cfg.lat : '';
-    $('#lon').value = (cfg.lon && cfg.lon !== 0) ? cfg.lon : '';
+    $('#lat').value = (typeof cfg.lat === 'number' && Number.isFinite(cfg.lat)) ? String(cfg.lat) : '';
+    $('#lon').value = (typeof cfg.lon === 'number' && Number.isFinite(cfg.lon)) ? String(cfg.lon) : '';
 
     const langVal = cfg.lang || '';
-    const langIdx = langVal === 'zh' ? 2 : langVal === 'en' ? 1 : 0;
-    setSelect('lang', langIdx);
+    $('#lang').value = (langVal === 'en' || langVal === 'zh') ? langVal : '';
 
     const manual = cfg.manualTheme || 'auto';
     setSeg('theme', ['auto', 'dark', 'light'].indexOf(manual));
 
     renderCityPicked();
+    updateLocDraftNote();
 }
 
-function readConfig() {
-    const c = Object.assign({}, cfg);
-    c.enabled = $('#enabled').checked;
-    c.autoStart = $('#autoStart').checked;
-    c.closeToTray = $('#closeTray').checked;
-    c.autoUpdateCheck = $('#autoUpdateCheck') ? $('#autoUpdateCheck').checked : true;
-    c.mode = segValue('mode') || 'solar';
+function activeLocationSource() {
+    return (cfg && cfg.locationSource) ||
+        (status && status.location && status.location.source) || 'auto';
+}
+
+function readLocationDraft() {
+    const source = segValue('loc') || (cfg && cfg.locationSource) || 'auto';
+    if (source === 'manual') {
+        const latRaw = ($('#lat').value || '').trim();
+        const lonRaw = ($('#lon').value || '').trim();
+        const lat = latRaw === '' ? NaN : Number(latRaw);
+        const lon = lonRaw === '' ? NaN : Number(lonRaw);
+        const latOk = Number.isFinite(lat) && lat >= -90 && lat <= 90;
+        const lonOk = Number.isFinite(lon) && lon >= -180 && lon <= 180;
+        return {
+            source, valid: latOk && lonOk, lat, lon, city: '',
+            invalidFields: { lat: !latOk, lon: !lonOk },
+            reasonKey: (latOk && lonOk) ? '' : 'locManualInvalid',
+        };
+    }
+    if (source === 'city') {
+        const city = ($('#cityPicked') && $('#cityPicked').dataset.city) || '';
+        return {
+            source, valid: !!city, lat: 0, lon: 0, city,
+            invalidFields: { city: !city },
+            reasonKey: city ? '' : 'locCityMissing',
+        };
+    }
+    return { source: 'auto', valid: true, lat: 0, lon: 0, city: '', invalidFields: {} };
+}
+
+// The visible location tab may be an uncommitted draft. Never let an invalid
+// draft leak into SaveConfig via an unrelated setting: the payload keeps the
+// last effective backend source until the selected source validates.
+function updateLocDraftNote() {
+    const note = $('#locDraftNote');
+    const draft = readLocationDraft();
+    const latEl = $('#lat');
+    const lonEl = $('#lon');
+    const cityEl = $('#cityInput');
+    if (latEl) latEl.setAttribute('aria-invalid', draft.invalidFields.lat ? 'true' : 'false');
+    if (lonEl) lonEl.setAttribute('aria-invalid', draft.invalidFields.lon ? 'true' : 'false');
+    if (cityEl) cityEl.setAttribute('aria-invalid', draft.invalidFields.city ? 'true' : 'false');
+    if (!note) return draft;
+    if (!draft.valid) {
+        const activeSource = activeLocationSource();
+        const activeLabel = t('src' + cap(activeSource));
+        note.textContent = `${t(draft.reasonKey)} ${t('locStillUsing', { source: activeLabel })}`;
+        note.hidden = false;
+    } else {
+        note.textContent = '';
+        note.hidden = true;
+    }
+    return draft;
+}
+
+function buildConfigForSave() {
+    const c = Object.assign({}, cfg || {});
+    const draft = readLocationDraft();
+    c.autoUpdateCheck = $('#autoUpdateCheck') ? $('#autoUpdateCheck').checked : (c.autoUpdateCheck !== false);
+    c.mode = segValue('mode') || c.mode || 'solar';
     c.darkStart = $('#darkStart').value || '19:00';
     c.lightStart = $('#lightStart').value || '07:00';
-    c.locationSource = segValue('loc') || 'auto';
-    if (c.locationSource === 'manual') {
-        c.lat = parseFloat($('#lat').value) || 0;
-        c.lon = parseFloat($('#lon').value) || 0;
-        c.city = '';
-    } else if (c.locationSource === 'city') {
-        c.lat = 0;
-        c.lon = 0;
-        c.city = $('#cityPicked').dataset.city || '';
+    if (draft.valid) {
+        c.locationSource = draft.source;
+        if (draft.source === 'manual') {
+            c.lat = draft.lat;
+            c.lon = draft.lon;
+            c.city = '';
+        } else if (draft.source === 'city') {
+            c.lat = 0;
+            c.lon = 0;
+            c.city = draft.city;
+        } else {
+            c.lat = 0;
+            c.lon = 0;
+            c.city = '';
+        }
     } else {
-        c.lat = 0;
-        c.lon = 0;
-        c.city = '';
+        c.locationSource = (cfg && cfg.locationSource) || 'auto';
+        c.lat = (cfg && typeof cfg.lat === 'number') ? cfg.lat : 0;
+        c.lon = (cfg && typeof cfg.lon === 'number') ? cfg.lon : 0;
+        c.city = (cfg && typeof cfg.city === 'string') ? cfg.city : '';
     }
-    c.lang = cfg.lang || '';
-    c.manualTheme = segValue('theme') || 'auto';
+
+    // Immediate bindings own these fields. SaveConfig snapshots the committed
+    // values so an in-flight SaveConfig can never overwrite a newer toggle or
+    // theme with a stale checkbox/segment read from the DOM.
+    c.enabled = cfg ? !!cfg.enabled : $('#enabled').checked;
+    c.autoStart = cfg ? !!cfg.autoStart : $('#autoStart').checked;
+    c.closeToTray = cfg ? cfg.closeToTray === true : $('#closeTray').checked;
+    c.lang = (cfg && typeof cfg.lang === 'string') ? cfg.lang : '';
+    c.manualTheme = (cfg && cfg.manualTheme) || 'auto';
     return c;
 }
 
-// --- auto-save -----------------------------------------------------------
+// --- serialized UI mutations ---------------------------------------------
 
-let saveTimer = 0;
+let commitChain = Promise.resolve();
 
-function scheduleSave() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-        try {
-            cfg = readConfig();
-            await SaveConfig(cfg);
-            toast(t('saved'));
-        } catch (e) {
-            console.error('SaveConfig failed', e);
-            toast(t('saveFailed'), true);
-        }
-        await refresh();
-    }, 300);
+function enqueueCommit(task) {
+    const run = commitChain.then(task, task);
+    commitChain = run.catch(() => {});
+    return run;
 }
 
-// --- segments / select / combo ------------------------------------------
+const busyDepth = new WeakMap();
+const busyFocused = new WeakMap();
+
+function toControlList(control) {
+    if (!control) return [];
+    return Array.isArray(control) ? control.filter(Boolean) : [control];
+}
+
+function setBusy(control, busy) {
+    toControlList(control).forEach((el) => {
+        const depth = busyDepth.get(el) || 0;
+        if (busy) {
+            if (depth === 0) {
+                busyFocused.set(el, document.activeElement === el);
+                el.disabled = true;
+                el.setAttribute('aria-busy', 'true');
+            }
+            busyDepth.set(el, depth + 1);
+            return;
+        }
+        const next = Math.max(0, depth - 1);
+        if (next > 0) {
+            busyDepth.set(el, next);
+            return;
+        }
+        busyDepth.delete(el);
+        el.disabled = false;
+        el.removeAttribute('aria-busy');
+        const wasFocused = busyFocused.get(el);
+        busyFocused.delete(el);
+        if (wasFocused) {
+            requestAnimationFrame(() => {
+                if (!el.isConnected || el.disabled) return;
+                const active = document.activeElement;
+                if (!active || active === document.body) el.focus({ preventScroll: true });
+            });
+        }
+    });
+}
+
+function isBusy(el) {
+    return !!el && busyDepth.has(el);
+}
+
+let saveQueued = false;
+let saveJobsOpen = 0;
+let pendingSaveControls = new Set();
+
+function updateAutoSaveHints() {
+    $$('.autosave-hint').forEach((el) => {
+        el.textContent = t(saveJobsOpen > 0 ? 'saving' : 'autoSave');
+    });
+    document.documentElement.classList.toggle('is-saving', saveJobsOpen > 0);
+}
+
+function queueSave(control, opts = {}) {
+    if (opts.fromLocation) {
+        const draft = updateLocDraftNote();
+        if (!draft.valid) return false;
+    }
+    toControlList(control).forEach((el) => {
+        if (pendingSaveControls.has(el)) return;
+        pendingSaveControls.add(el);
+        setBusy(el, true);
+    });
+    if (!saveQueued) {
+        saveQueued = true;
+        saveJobsOpen++;
+        updateAutoSaveHints();
+        enqueueCommit(runQueuedSaveJob).catch((e) => console.error('save queue failed', e));
+    } else {
+        updateAutoSaveHints();
+    }
+    return true;
+}
+
+async function runQueuedSaveJob() {
+    saveQueued = false;
+    const controls = Array.from(pendingSaveControls);
+    pendingSaveControls.clear();
+    let ok = false;
+    try {
+        const snapshot = buildConfigForSave();
+        await SaveConfig(snapshot);
+        cfg = snapshot;
+        ok = true;
+        clearLocalError('save');
+        toast(t('saved'));
+        updateLocDraftNote();
+    } catch (e) {
+        console.error('SaveConfig failed', e);
+        setLocalError('save', 'saveFailed', e);
+        await reloadFromBackend();
+    } finally {
+        controls.forEach((el) => setBusy(el, false));
+        saveJobsOpen = Math.max(0, saveJobsOpen - 1);
+        updateAutoSaveHints();
+        if (ok) await refreshState();
+        renderErrorBanner();
+    }
+}
+
+// --- segments / combo ----------------------------------------------------
 
 const segState = {};
 
@@ -643,29 +967,30 @@ function setupSeg(name, onChange) {
     const btns = $$(`.seg__btn`, seg);
     seg.style.setProperty('--n', btns.length);
     segState[name] = { seg, btns };
+    const initial = btns.findIndex((b) => b.classList.contains('is-on'));
     btns.forEach((b, i) => {
         b.addEventListener('click', () => {
+            if (b.disabled) return;
             setSeg(name, i);
             if (onChange) onChange(b.dataset.val, i);
         });
     });
     seg.addEventListener('keydown', (e) => {
-        const cur = btns.findIndex((b) => b.classList.contains('is-on'));
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            const i = (cur + 1) % btns.length;
-            setSeg(name, i);
-            if (onChange) onChange(btns[i].dataset.val, i);
-            btns[i].focus();
-        }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            const i = (cur - 1 + btns.length) % btns.length;
-            setSeg(name, i);
-            if (onChange) onChange(btns[i].dataset.val, i);
-            btns[i].focus();
-        }
+        const focused = btns.indexOf(document.activeElement);
+        if (focused < 0 || !btns.length) return;
+        let next = -1;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (focused + 1) % btns.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (focused - 1 + btns.length) % btns.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = btns.length - 1;
+        if (next < 0) return;
+        e.preventDefault();
+        if (btns[next].disabled) return;
+        setSeg(name, next);
+        btns[next].focus();
+        if (onChange) onChange(btns[next].dataset.val, next);
     });
+    if (initial >= 0) setSeg(name, initial);
 }
 
 function setSeg(name, index) {
@@ -675,6 +1000,7 @@ function setSeg(name, index) {
         const on = i === index;
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-checked', on ? 'true' : 'false');
+        b.tabIndex = on ? 0 : -1;
     });
     layoutSeg(name);
 }
@@ -708,54 +1034,6 @@ function segValue(name) {
     return on ? on.dataset.val : '';
 }
 
-const selectState = {};
-
-function setupSelect(name, onChange) {
-    const root = document.querySelector(`[data-select="${name}"]`);
-    if (!root) return;
-    const btn = $('.select__btn', root);
-    const items = $$('.select__item', root);
-    const menu = $('.select__menu', root);
-    selectState[name] = { root, btn, items, menu };
-    btn.addEventListener('click', () => {
-        const open = !root.classList.contains('is-open');
-        // Open upwards when the menu would fall outside the window.
-        if (open) {
-            const r = btn.getBoundingClientRect();
-            const h = menu.scrollHeight || 120;
-            root.classList.toggle('is-up', r.bottom + h + 14 > window.innerHeight);
-        }
-        root.classList.toggle('is-open', open);
-        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    items.forEach((it, i) => {
-        it.addEventListener('click', () => {
-            setSelect(name, i);
-            closeSelect(name);
-            if (onChange) onChange(it.dataset.val, i);
-        });
-    });
-}
-
-function setSelect(name, index) {
-    const st = selectState[name];
-    if (!st || index < 0) return;
-    st.items.forEach((it, i) => {
-        const on = i === index;
-        it.classList.toggle('is-on', on);
-        it.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    const label = $('.select__label', st.root);
-    if (label && st.items[index]) label.textContent = st.items[index].textContent;
-}
-
-function closeSelect(name) {
-    const st = selectState[name];
-    if (!st) return;
-    st.root.classList.remove('is-open');
-    st.btn.setAttribute('aria-expanded', 'false');
-}
-
 // --- city combobox -------------------------------------------------------
 
 let activeCity = -1;
@@ -765,10 +1043,12 @@ function cityLabel(c) {
     return lang === 'zh' ? (c.nameZh || c.name) : c.name;
 }
 
-function citySub(c) {
-    const other = lang === 'zh' ? c.name : (c.nameZh || '');
-    const coords = `${c.lat.toFixed(2)}, ${c.lon.toFixed(2)}`;
-    return other ? `${other} · ${coords}` : coords;
+function cityCoords(c) {
+    const lat = Number(c.lat);
+    const lon = Number(c.lon);
+    return (Number.isFinite(lat) && Number.isFinite(lon))
+        ? `${lat.toFixed(2)}, ${lon.toFixed(2)}`
+        : '';
 }
 
 function renderCityList(query = '') {
@@ -782,12 +1062,37 @@ function renderCityList(query = '') {
         `${c.lat}`.includes(q) ||
         `${c.lon}`.includes(q)
     );
-    list.innerHTML = filteredCities.length
-        ? filteredCities.map((c, i) => `<div class="combo__opt" role="option" data-i="${i}">
-             <span>${cityLabel(c)}<span class="sub">${lang === 'zh' ? c.name : (c.nameZh || '')}</span></span>
-             <span class="sub">${c.lat.toFixed(2)}, ${c.lon.toFixed(2)}</span>
-           </div>`).join('')
-        : `<div class="combo__empty">${t('noCity')}</div>`;
+    const frag = document.createDocumentFragment();
+    if (filteredCities.length) {
+        filteredCities.forEach((c, i) => {
+            const opt = document.createElement('div');
+            opt.className = 'combo__opt';
+            opt.id = `cityOpt-${i}`;
+            opt.setAttribute('role', 'option');
+            opt.setAttribute('aria-selected', 'false');
+            opt.dataset.i = String(i);
+            const left = document.createElement('span');
+            left.append(document.createTextNode(cityLabel(c)));
+            const other = lang === 'zh' ? (c.name || '') : (c.nameZh || '');
+            if (other) {
+                const sub = document.createElement('span');
+                sub.className = 'sub';
+                sub.textContent = other;
+                left.append(sub);
+            }
+            const coords = document.createElement('span');
+            coords.className = 'sub';
+            coords.textContent = cityCoords(c);
+            opt.append(left, coords);
+            frag.append(opt);
+        });
+    } else {
+        const empty = document.createElement('div');
+        empty.className = 'combo__empty';
+        empty.textContent = t('noCity');
+        frag.append(empty);
+    }
+    list.replaceChildren(frag);
     activeCity = filteredCities.length ? 0 : -1;
     highlightCity();
 }
@@ -795,9 +1100,21 @@ function renderCityList(query = '') {
 function highlightCity() {
     const list = $('#cityList');
     if (!list) return;
-    $$('.combo__opt', list).forEach((n, i) => n.classList.toggle('is-active', i === activeCity));
+    $$('.combo__opt', list).forEach((n, i) => {
+        const active = i === activeCity;
+        n.classList.toggle('is-active', active);
+        n.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
     const on = $('.combo__opt.is-active', list);
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    const input = $('#cityInput');
+    const combo = $('#cityCombo');
+    const isOpen = !!(combo && combo.classList.contains('is-open'));
+    if (isOpen && activeCity >= 0 && on) {
+        if (input) input.setAttribute('aria-activedescendant', `cityOpt-${activeCity}`);
+        on.scrollIntoView({ block: 'nearest' });
+    } else if (input) {
+        input.removeAttribute('aria-activedescendant');
+    }
 }
 
 function openCombo(open) {
@@ -810,7 +1127,11 @@ function openCombo(open) {
         combo.classList.toggle('is-up', r.bottom + h + 14 > window.innerHeight);
     }
     combo.classList.toggle('is-open', open);
-    if (input) input.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (input) {
+        input.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && activeCity >= 0) input.setAttribute('aria-activedescendant', `cityOpt-${activeCity}`);
+        else input.removeAttribute('aria-activedescendant');
+    }
 }
 
 function pickCity(i) {
@@ -821,24 +1142,8 @@ function pickCity(i) {
     picked.textContent = `${cityLabel(c)} · ${c.name}`;
     $('#cityInput').value = cityLabel(c);
     openCombo(false);
-    if (cfg) {
-        cfg.city = c.name;
-        cfg.locationSource = 'city';
-    }
-    // Commit immediately (not through the debounce): the hero must re-render
-    // with the new sunrise/sunset as soon as the pick is made.
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-        try {
-            cfg = readConfig();
-            await SaveConfig(cfg);
-            toast(t('saved'));
-        } catch (e) {
-            console.error('SaveConfig failed', e);
-            toast(t('saveFailed'), true);
-        }
-        await refresh();
-    }, 0);
+    // Commit through the serialized queue; cfg is updated only after success.
+    queueSave($('#cityInput'), { fromLocation: true });
 }
 
 function renderCityPicked() {
@@ -891,15 +1196,113 @@ function clearLocatingNote() {
     if (note) note.classList.remove('is-on');
 }
 
+// --- global error banner -------------------------------------------------
+
+function setLocalError(kind, key, e) {
+    const raw = typeof e === 'string'
+        ? e
+        : (e && typeof e.message === 'string' ? e.message : '');
+    localError = { kind, key: key || '', text: raw.trim() };
+    dismissedErrorSig = null;
+    renderErrorBanner();
+}
+
+function clearLocalError(kind) {
+    if (!localError || localError.kind !== kind) return;
+    localError = null;
+    if (dismissedErrorSig && dismissedErrorSig.startsWith(`local|${kind}|`)) dismissedErrorSig = null;
+    renderErrorBanner();
+}
+
+function activeError() {
+    if (localError) {
+        const text = localError.text || (localError.key ? t(localError.key) : '');
+        if (text) return { text, signature: `local|${localError.kind}|${text}` };
+    }
+    const backend = status && status.lastError ? String(status.lastError).trim() : '';
+    if (backend) return { text: backend, signature: `backend|${backend}` };
+    return null;
+}
+
+function renderErrorBanner() {
+    const backend = status && status.lastError ? String(status.lastError).trim() : '';
+    if (backend !== lastBackendError) {
+        if (!backend && dismissedErrorSig && dismissedErrorSig.startsWith('backend|')) {
+            dismissedErrorSig = null;
+        }
+        lastBackendError = backend;
+    }
+    const el = $('#noteError');
+    if (!el) return;
+    const active = activeError();
+    if (!active || dismissedErrorSig === active.signature) {
+        el.classList.remove('is-on');
+        return;
+    }
+    const textEl = $('#noteErrorText');
+    if (textEl) textEl.textContent = active.text;
+    el.classList.add('is-on');
+}
+
+function dismissError() {
+    const active = activeError();
+    if (active) dismissedErrorSig = active.signature;
+    renderErrorBanner();
+}
+
 // --- state ---------------------------------------------------------------
 
-async function refresh() {
+function applyState(s) {
+    if (!s) return;
+    status = s;
+    renderStatus();
+    if (s.update) {
+        updateEventEpoch++;
+        updateInfo = s.update;
+        renderUpdate(s.update);
+    }
+}
+
+function onStateEvent(s) {
+    stateEventEpoch++;
+    applyState(s);
+}
+
+async function refreshState() {
+    const req = ++stateReqSeq;
+    const epoch = stateEventEpoch;
     try {
-        status = await GetState();
-        renderStatus();
-        if (status && status.update) renderUpdate(status.update);
+        const s = await GetState();
+        // Accept only the newest snapshot and only if no state push arrived
+        // while it was in flight. Older responses must not roll the UI back.
+        if (req !== stateReqSeq || epoch !== stateEventEpoch) return;
+        applyState(s);
     } catch (e) {
         console.error('GetState failed', e);
+    }
+}
+
+async function reloadFromBackend() {
+    try {
+        const c = await GetConfig();
+        if (c) cfg = c;
+    } catch (e) {
+        console.error('GetConfig failed', e);
+    }
+    renderForm();
+    await refreshState();
+}
+
+async function refreshUpdateInfo() {
+    const req = ++updateReqSeq;
+    const epoch = updateEventEpoch;
+    try {
+        const info = await GetUpdateInfo();
+        if (req !== updateReqSeq || epoch !== updateEventEpoch) return;
+        updateInfo = info;
+        renderUpdate(info);
+    } catch (e) {
+        console.error('GetUpdateInfo failed', e);
     }
 }
 
@@ -908,6 +1311,10 @@ async function refresh() {
 function renderUpdate(info) {
     if (!info) return;
     updateInfo = info;
+    // A successful install hand-off keeps the local busy lock until exit.
+    // If the backend reports a terminal error instead, release it so the
+    // control is usable again.
+    if (updateBusy === 'install' && info.state === 'error') updateBusy = '';
     const line = $('#updateStatus');
     const btn = $('#btnUpdate');
     const bar = $('#updateProgress');
@@ -954,11 +1361,29 @@ function renderUpdate(info) {
             line.textContent = '—';
     }
 
+    if (updateActionError) {
+        line.textContent = updateActionError.text || t(updateActionError.key || 'updateActionFailed');
+    }
+    if (updateBusy === 'check') {
+        label = t('checkUpdates') + '…';
+        disabled = true;
+    } else if (updateBusy === 'download') {
+        label = t('downloading') + '…';
+        disabled = true;
+    } else if (updateBusy === 'install') {
+        label = t('installing');
+        disabled = true;
+    }
+
     btn.textContent = label;
     btn.disabled = disabled;
+    btn.setAttribute('aria-busy', updateBusy ? 'true' : 'false');
     if (bar && fill) {
         bar.hidden = !showBar;
         fill.style.width = pct + '%';
+        const rounded = Math.round(pct);
+        bar.setAttribute('aria-valuenow', String(rounded));
+        bar.setAttribute('aria-valuetext', `${rounded}%`);
     }
 }
 
@@ -970,10 +1395,12 @@ async function updateMaxIcon() {
         const btn = $('#btnMax');
         if (!btn) return;
         btn.dataset.i18nAria = max ? 'winRestore' : 'winMax';
+        btn.dataset.i18nTitle = max ? 'winRestore' : 'winMax';
         btn.setAttribute('aria-label', max ? t('winRestore') : t('winMax'));
+        btn.setAttribute('title', max ? t('winRestore') : t('winMax'));
         btn.innerHTML = max
-            ? `<svg viewBox="0 0 10 10"><rect x="1.6" y="3.4" width="5" height="5" rx=".6"/><path d="M3.4 3.4V1.6h5v5H6.6"/></svg>`
-            : `<svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".6"/></svg>`;
+            ? `<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.6" y="3.4" width="5" height="5" rx=".6"/><path d="M3.4 3.4V1.6h5v5H6.6"/></svg>`
+            : `<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".6"/></svg>`;
     } catch (e) { /* ignore */ }
 }
 
@@ -1002,9 +1429,9 @@ function template() {
           <span class="tb-title">Auto Dark Mode</span>
         </div>
         <div class="tb-btns">
-          <button class="tb-btn" id="btnMin" data-i18n-aria="winMin"><svg viewBox="0 0 10 10"><path d="M2 5h6"/></svg></button>
-          <button class="tb-btn" id="btnMax" data-i18n-aria="winMax"><svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".6"/></svg></button>
-          <button class="tb-btn close" id="btnClose" data-i18n-aria="winClose"><svg viewBox="0 0 10 10"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6"/></svg></button>
+          <button type="button" class="tb-btn" id="btnMin" data-i18n-aria="winMin" data-i18n-title="winMin" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6"/></svg></button>
+          <button type="button" class="tb-btn" id="btnMax" data-i18n-aria="winMax" data-i18n-title="winMax" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx=".6"/></svg></button>
+          <button type="button" class="tb-btn close" id="btnClose" data-i18n-aria="winClose" data-i18n-title="winClose" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.4 2.4l5.2 5.2M7.6 2.4L2.4 7.6"/></svg></button>
         </div>
       </header>
 
@@ -1017,8 +1444,8 @@ function template() {
             <div class="hero-top">
               <span class="badge" id="themeBadge"><i class="dot"></i><span id="themeBadgeText">—</span></span>
               <div class="hero-toggle">
-                <span data-i18n="autoSwitch">Auto switching</span>
-                <label class="switch"><input type="checkbox" id="enabled"><span class="track"></span><span class="knob"></span></label>
+                <label for="enabled" data-i18n="autoSwitch">Auto switching</label>
+                <span class="switch"><input type="checkbox" id="enabled"><span class="track"></span><span class="knob"></span></span>
               </div>
             </div>
             <div class="hero-line"><span class="k" id="cdLabel"></span><span class="big" id="cdValue">—</span></div>
@@ -1026,7 +1453,7 @@ function template() {
           </div>
 
           <div class="arc-wrap" id="arcWrap">
-            <svg class="arc" viewBox="0 0 360 132" role="img" aria-label="sun arc">
+            <svg class="arc" viewBox="0 0 360 132" role="img" aria-label="Sun path chart" data-i18n-aria="sunArc">
               <defs>
                 <linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="0">
                   <stop offset="0" stop-color="#FFB340"/><stop offset=".5" stop-color="#FFD166"/>
@@ -1074,21 +1501,27 @@ function template() {
           <div class="timeline" id="timeline">
             <div class="bar" id="tlBar"></div>
             <div class="now" id="tlNow" style="left:39%"></div>
-            <div class="ticks"><span id="tlTick0">07:00</span><span>13:00</span><span id="tlTick1">19:00</span><span>01:00</span></div>
+            <div class="ticks"><span class="tick">00:00</span><span class="tick">08:00</span><span class="tick">16:00</span><span class="tick">24:00</span></div>
           </div>
         </section>
+
+        <div class="note error global-error" id="noteError" role="alert" aria-atomic="true">
+          <span aria-hidden="true">⚠</span>
+          <span id="noteErrorText"></span>
+          <button type="button" class="note__close" id="noteErrorClose" aria-label="Dismiss error" title="Dismiss error" data-i18n-aria="dismissError" data-i18n-title="dismissError"><span aria-hidden="true">×</span></button>
+        </div>
 
         <div class="cols">
           <section class="glass card">
             <div class="card-head">
               <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg></span>
-              <h2 data-i18n="schedule">Schedule</h2>
-              <span class="hint" data-i18n="autoSave">Auto-saved</span>
+              <h2 id="scheduleTitle" data-i18n="schedule">Schedule</h2>
+              <span class="hint autosave-hint" data-i18n="autoSave">Auto-saved</span>
             </div>
-            <div class="seg" data-seg="mode" role="radiogroup" style="--n:2;--i:0">
+            <div class="seg" data-seg="mode" role="radiogroup" aria-labelledby="scheduleTitle" style="--n:2;--i:0">
               <span class="seg__thumb"></span>
-              <button class="seg__btn is-on" role="radio" aria-checked="true" data-val="solar"><span data-i18n="modeSolarShort">Sunrise / sunset</span></button>
-              <button class="seg__btn" role="radio" aria-checked="false" data-val="fixed"><span data-i18n="modeFixedShort">Fixed times</span></button>
+              <button type="button" class="seg__btn is-on" role="radio" aria-checked="true" data-val="solar"><span data-i18n="modeSolarShort">Sunrise / sunset</span></button>
+              <button type="button" class="seg__btn" role="radio" aria-checked="false" data-val="fixed"><span data-i18n="modeFixedShort">Fixed times</span></button>
             </div>
 
             <div class="pane is-on" data-pane="mode-solar" style="margin-top:12px">
@@ -1099,8 +1532,8 @@ function template() {
             </div>
 
             <div class="pane" data-pane="mode-fixed" style="margin-top:12px">
-              <div class="field"><span class="lab" data-i18n="labelDarkFrom">Dark from</span><span class="val"><input type="time" id="darkStart"></span></div>
-              <div class="field"><span class="lab" data-i18n="labelLightFrom">Light from</span><span class="val"><input type="time" id="lightStart"></span></div>
+              <div class="field"><label class="lab" for="darkStart" data-i18n="labelDarkFrom">Dark from</label><span class="val"><input type="time" id="darkStart"></span></div>
+              <div class="field"><label class="lab" for="lightStart" data-i18n="labelLightFrom">Light from</label><span class="val"><input type="time" id="lightStart"></span></div>
               <div class="field"><span class="lab" data-i18n="darkDuration">Dark hours</span><span class="val"><span class="muted" id="fixedDarkDur">—</span></span></div>
               <div class="field"><span class="lab" data-i18n="lightDuration">Light hours</span><span class="val"><span class="muted" id="fixedLightDur">—</span></span></div>
             </div>
@@ -1109,41 +1542,42 @@ function template() {
           <section class="glass card">
             <div class="card-head">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 21s6.5-5.6 6.5-10.5a6.5 6.5 0 1 0-13 0C5.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.4"/></svg></span>
-              <h2 data-i18n="location">Location</h2>
-              <span class="hint" id="locHint"></span>
+              <h2 id="locationTitle" data-i18n="location">Location</h2>
+              <span class="hint" id="locHint" aria-live="polite"></span>
             </div>
-            <div class="seg" data-seg="loc" role="radiogroup" style="--n:3;--i:0">
+            <div class="seg" data-seg="loc" role="radiogroup" aria-labelledby="locationTitle" style="--n:3;--i:0">
               <span class="seg__thumb"></span>
-              <button class="seg__btn is-on" role="radio" aria-checked="true" data-val="auto"><span data-i18n="locAutoShort">Auto</span></button>
-              <button class="seg__btn" role="radio" aria-checked="false" data-val="manual"><span data-i18n="locManualShort">Manual</span></button>
-              <button class="seg__btn" role="radio" aria-checked="false" data-val="city"><span data-i18n="locCityShort">City</span></button>
+              <button type="button" class="seg__btn is-on" role="radio" aria-checked="true" data-val="auto"><span data-i18n="locAutoShort">Auto</span></button>
+              <button type="button" class="seg__btn" role="radio" aria-checked="false" data-val="manual"><span data-i18n="locManualShort">Manual</span></button>
+              <button type="button" class="seg__btn" role="radio" aria-checked="false" data-val="city"><span data-i18n="locCityShort">City</span></button>
             </div>
+            <div class="inline-error" id="locDraftNote" role="status" hidden></div>
 
             <div class="pane is-on" data-pane="loc-auto" style="margin-top:12px">
               <div class="field"><span class="lab" data-i18n="locSource">Source</span><span class="val" id="locSourceVal">—</span></div>
               <div class="field"><span class="lab" data-i18n="statusCoords">Coordinates</span><span class="val" id="locCoordsVal">—</span></div>
               <div class="field" style="justify-content:flex-start">
-                <button class="btn" id="detectBtn">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <button type="button" class="btn" id="detectBtn">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                     <path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>
                   </svg>
                   <span id="detectBtnText" data-i18n="detectNow">Detect now</span>
                 </button>
               </div>
               <div class="note info" id="noteInfo"><span class="spinner"></span><span id="noteInfoText"></span></div>
-              <div class="note error" id="noteError"><span>⚠</span><span id="noteErrorText"></span></div>
             </div>
 
             <div class="pane" data-pane="loc-manual" style="margin-top:12px">
-              <div class="field"><span class="lab" data-i18n="latitude">Latitude</span><span class="val"><input type="number" step="0.0001" id="lat" placeholder="0"></span></div>
-              <div class="field"><span class="lab" data-i18n="longitude">Longitude</span><span class="val"><input type="number" step="0.0001" id="lon" placeholder="0"></span></div>
+              <div class="field"><label class="lab" for="lat" data-i18n="latitude">Latitude</label><span class="val"><input type="number" step="0.0001" min="-90" max="90" inputmode="decimal" id="lat" placeholder="0" aria-describedby="locDraftNote"></span></div>
+              <div class="field"><label class="lab" for="lon" data-i18n="longitude">Longitude</label><span class="val"><input type="number" step="0.0001" min="-180" max="180" inputmode="decimal" id="lon" placeholder="0" aria-describedby="locDraftNote"></span></div>
             </div>
 
             <div class="pane" data-pane="loc-city" style="margin-top:12px">
               <div class="combo" id="cityCombo">
                 <input class="combo__input" id="cityInput" type="text" autocomplete="off"
                        role="combobox" aria-expanded="false" aria-controls="cityList"
-                       data-i18n-placeholder="searchCity" placeholder="Search city…">
+                       aria-autocomplete="list" aria-label="Search city" aria-describedby="locDraftNote"
+                       data-i18n-aria="searchCity" data-i18n-placeholder="searchCity" placeholder="Search city…">
                 <div class="combo__list" id="cityList" role="listbox"></div>
               </div>
               <div class="field" style="margin-top:8px">
@@ -1155,54 +1589,52 @@ function template() {
         </div>
 
         <section class="glass card">
-          <div class="card-head">
-            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span>
-            <h2 data-i18n="general">General</h2>
-            <span class="hint" data-i18n="autoSave">Auto-saved</span>
-          </div>
+            <div class="card-head">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span>
+              <h2 data-i18n="general">General</h2>
+              <span class="hint autosave-hint" data-i18n="autoSave">Auto-saved</span>
+            </div>
 
-          <div class="field" style="border-top:0;padding-top:0">
-            <span class="lab" data-i18n="switchNow">Switch now</span>
-            <span class="val">
-              <span class="seg" data-seg="theme" role="radiogroup" style="--n:3;--i:0;min-width:246px">
-                <span class="seg__thumb"></span>
-                <button class="seg__btn is-on" role="radio" aria-checked="true" data-val="auto"><span data-i18n="themeAuto">Automatic</span></button>
-                <button class="seg__btn" role="radio" aria-checked="false" data-val="dark"><span data-i18n="themeDark">Dark</span></button>
-                <button class="seg__btn" role="radio" aria-checked="false" data-val="light"><span data-i18n="themeLight">Light</span></button>
+            <div class="field" style="border-top:0;padding-top:0">
+              <span class="lab" id="themeLabel" data-i18n="themeOverride">Theme override</span>
+              <span class="val val--stack">
+                <span class="seg" data-seg="theme" role="radiogroup" aria-labelledby="themeLabel" aria-describedby="themeOverrideHint" style="--n:3;--i:0;min-width:246px">
+                  <span class="seg__thumb"></span>
+                  <button type="button" class="seg__btn is-on" role="radio" aria-checked="true" data-val="auto"><span data-i18n="themeAuto">Follow schedule</span></button>
+                  <button type="button" class="seg__btn" role="radio" aria-checked="false" data-val="dark"><span data-i18n="themeDark">Dark</span></button>
+                  <button type="button" class="seg__btn" role="radio" aria-checked="false" data-val="light"><span data-i18n="themeLight">Light</span></button>
+                </span>
+                <small class="field-hint" id="themeOverrideHint" data-i18n="themeOverrideHint">Stays active until you choose Follow schedule.</small>
               </span>
-            </span>
-          </div>
+            </div>
 
-          <div class="field">
-            <span class="lab" data-i18n="language">Language</span>
-            <span class="val">
-              <div class="select" data-select="lang">
-                <button class="select__btn" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="select__label" data-i18n="followSystem">Follow system</span>
-                  <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-                <div class="select__menu" role="listbox">
-                  <div class="select__item is-on" role="option" aria-selected="true" data-val=""><span data-i18n="followSystem">Follow system</span></div>
-                  <div class="select__item" role="option" aria-selected="false" data-val="en">English</div>
-                  <div class="select__item" role="option" aria-selected="false" data-val="zh">中文</div>
+            <div class="field">
+              <label class="lab" for="lang" data-i18n="language">Language</label>
+              <span class="val">
+                <div class="select-wrap">
+                  <select class="select-native" id="lang">
+                    <option value="" data-i18n="followSystem">Follow system</option>
+                    <option value="en">English</option>
+                    <option value="zh">中文</option>
+                  </select>
+                  <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                 </div>
-              </div>
-            </span>
-          </div>
+              </span>
+            </div>
 
-          <div class="field">
-            <span class="lab" data-i18n="launchAtLogin">Launch at login</span>
-            <span class="val"><label class="switch"><input type="checkbox" id="autoStart"><span class="track"></span><span class="knob"></span></label></span>
-          </div>
+            <div class="field">
+              <label class="lab" for="autoStart" data-i18n="launchAtLogin">Launch at login</label>
+              <span class="val"><span class="switch"><input type="checkbox" id="autoStart"><span class="track"></span><span class="knob"></span></span></span>
+            </div>
 
-          <div class="field">
-            <span class="lab" data-i18n="closeToTray">Minimize to tray on close</span>
-            <span class="val"><label class="switch"><input type="checkbox" id="closeTray"><span class="track"></span><span class="knob"></span></label></span>
-          </div>
+            <div class="field">
+              <label class="lab" for="closeTray" data-i18n="closeToTray">Minimize to tray on close</label>
+              <span class="val"><span class="switch"><input type="checkbox" id="closeTray"><span class="track"></span><span class="knob"></span></span></span>
+            </div>
 
-          <div class="field">
-            <span class="lab" data-i18n="autoUpdateCheck">Check for updates automatically</span>
-            <span class="val"><label class="switch"><input type="checkbox" id="autoUpdateCheck"><span class="track"></span><span class="knob"></span></label></span>
+            <div class="field">
+              <label class="lab" for="autoUpdateCheck" data-i18n="autoUpdateCheck">Check for updates automatically</label>
+              <span class="val"><span class="switch"><input type="checkbox" id="autoUpdateCheck"><span class="track"></span><span class="knob"></span></span></span>
           </div>
         </section>
 
@@ -1218,11 +1650,11 @@ function template() {
           <div class="about-row">
             <span class="k" data-i18n="updateTitle">Updates</span>
             <span class="about-links">
-              <span class="muted" id="updateStatus">—</span>
-              <button class="btn small" id="btnUpdate" data-i18n="checkUpdates">Check for updates</button>
+              <span class="muted" id="updateStatus" aria-live="polite" aria-atomic="true">—</span>
+              <button type="button" class="btn small" id="btnUpdate" data-i18n="checkUpdates">Check for updates</button>
             </span>
           </div>
-          <div class="update-progress" id="updateProgress" hidden><i id="updateProgressFill"></i></div>
+          <div class="update-progress" id="updateProgress" role="progressbar" aria-label="Update progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="updateProgress" hidden><i id="updateProgressFill"></i></div>
           <div class="about-row">
             <span class="k" data-i18n="repoLinks">Repository &amp; updates</span>
             <span class="about-links">
@@ -1250,9 +1682,40 @@ function template() {
 
 // --- boot ----------------------------------------------------------------
 
+async function applySettingCall(control, task, onSuccess) {
+    setBusy(control, true);
+    let ok = false;
+    try {
+        await enqueueCommit(task);
+        ok = true;
+        if (onSuccess) onSuccess();
+        clearLocalError('setting');
+        toast(t('saved'));
+    } catch (e) {
+        console.error('setting update failed', e);
+        setLocalError('setting', 'saveFailed', e);
+        await reloadFromBackend();
+    } finally {
+        setBusy(control, false);
+        if (ok) await refreshState();
+        renderErrorBanner();
+    }
+}
+
 async function init() {
     const root = $('#app');
+    // Establish the language before the first paint. GetLang is authoritative;
+    // navigator is only the fallback if that binding fails.
+    let initialLang = systemLang();
+    try {
+        const effectiveLang = await GetLang();
+        if (I18N[effectiveLang]) initialLang = effectiveLang;
+    } catch (e) {
+        console.error('GetLang failed', e);
+    }
     root.innerHTML = template();
+    updateMaxIcon();
+    applyLanguage(initialLang);
 
     // Version (footer + about)
     try {
@@ -1280,75 +1743,82 @@ async function init() {
     // Segments
     setupSeg('mode', (v) => {
         showPane('mode', v);
-        if (cfg) cfg.mode = v;
-        scheduleSave();
+        queueSave(segState.mode.btns);
     });
     setupSeg('loc', (v) => {
         showPane('loc', v);
-        if (cfg) cfg.locationSource = v;
-        // Do not persist a half-configured source: saving "city" before a city
-        // is picked (or "manual" with empty fields) made the schedule fall
-        // back to an error state and the sunrise/sunset arc went blank.
-        if (v === 'city' && !$('#cityPicked').dataset.city) return;
-        if (v === 'manual' && (!$('#lat').value || !$('#lon').value)) return;
-        scheduleSave();
+        const draft = updateLocDraftNote();
+        if (!draft.valid) return;
+        queueSave(segState.loc.btns, { fromLocation: true });
     });
     setupSeg('theme', (v) => {
-        if (cfg) cfg.manualTheme = v;
-        SetManualTheme(v);
-        toast(t('saved'));
-    });
-
-    setupSelect('lang', (v) => {
-        if (cfg) cfg.lang = v;
-        applyLanguage(v || (status ? status.lang : 'en'));
-        SetLang(v);
+        applySettingCall(segState.theme.btns, () => SetManualTheme(v), () => {
+            if (cfg) cfg.manualTheme = v;
+        });
     });
 
     renderForm();
-    applyLanguage((cfg && cfg.lang) || 'en');
+    applyLanguage((cfg && cfg.lang) || initialLang);
     renderCityList('');
     openCombo(false);
     requestAnimationFrame(layoutAllSegs);
 
-    await refresh();
-
     // Live state pushed from the backend (scheduler / apply / language).
-    EventsOn('state', (s) => {
-        status = s;
-        renderStatus();
-    });
+    EventsOn('state', onStateEvent);
+    await refreshState();
 
     // --- controls ---------------------------------------------------------
-    $('#enabled').addEventListener('change', () => {
-        if (cfg) cfg.enabled = $('#enabled').checked;
-        SetEnabled($('#enabled').checked);
-    });
-    $('#autoStart').addEventListener('change', () => {
-        if (cfg) cfg.autoStart = $('#autoStart').checked;
-        SetAutoStart($('#autoStart').checked);
-        toast(t('saved'));
-    });
-    $('#closeTray').addEventListener('change', () => {
-        if (cfg) cfg.closeToTray = $('#closeTray').checked;
-        SetCloseTray($('#closeTray').checked);
-        toast(t('saved'));
-    });
-    if ($('#autoUpdateCheck')) {
-        $('#autoUpdateCheck').addEventListener('change', () => {
-            if (cfg) cfg.autoUpdateCheck = $('#autoUpdateCheck').checked;
-            scheduleSave();
-            toast(t('saved'));
+    const bindCheck = (sel, setter, key) => {
+        const el = $(sel);
+        if (!el) return;
+        el.addEventListener('change', () => {
+            const value = el.checked;
+            applySettingCall(el, () => setter(value), () => {
+                if (cfg) cfg[key] = value;
+            });
+        });
+    };
+    bindCheck('#enabled', SetEnabled, 'enabled');
+    bindCheck('#autoStart', SetAutoStart, 'autoStart');
+    bindCheck('#closeTray', SetCloseTray, 'closeToTray');
+
+    const langSelect = $('#lang');
+    if (langSelect) {
+        langSelect.addEventListener('change', () => {
+            const value = langSelect.value;
+            applySettingCall(langSelect, () => SetLang(value), () => {
+                if (cfg) cfg.lang = value;
+            });
         });
     }
-    ['#darkStart', '#lightStart', '#lat', '#lon'].forEach((sel) => {
-        $(sel).addEventListener('change', scheduleSave);
+
+    if ($('#autoUpdateCheck')) {
+        $('#autoUpdateCheck').addEventListener('change', (e) => {
+            queueSave(e.currentTarget);
+        });
+    }
+    ['#darkStart', '#lightStart'].forEach((sel) => {
+        $(sel).addEventListener('change', (e) => queueSave(e.currentTarget));
+    });
+    ['#lat', '#lon'].forEach((sel) => {
+        const el = $(sel);
+        el.addEventListener('input', updateLocDraftNote);
+        el.addEventListener('change', () => {
+            updateLocDraftNote();
+            queueSave(el, { fromLocation: true });
+        });
     });
 
     // City combobox
     const cityInput = $('#cityInput');
     cityInput.addEventListener('focus', () => { renderCityList(cityInput.value); openCombo(true); });
     cityInput.addEventListener('input', () => { renderCityList(cityInput.value); openCombo(true); });
+    cityInput.addEventListener('blur', () => {
+        requestAnimationFrame(() => {
+            const combo = $('#cityCombo');
+            if (!combo || !combo.contains(document.activeElement)) openCombo(false);
+        });
+    });
     cityInput.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown') { e.preventDefault(); activeCity = Math.min(activeCity + 1, filteredCities.length - 1); highlightCity(); }
         if (e.key === 'ArrowUp') { e.preventDefault(); activeCity = Math.max(activeCity - 1, 0); highlightCity(); }
@@ -1361,35 +1831,37 @@ async function init() {
     });
     document.addEventListener('mousedown', (e) => {
         if (!e.target.closest('#cityCombo')) openCombo(false);
-        if (!e.target.closest('[data-select="lang"]')) closeSelect('lang');
     });
+    $('#noteErrorClose').addEventListener('click', dismissError);
 
     // Detect button
     $('#detectBtn').addEventListener('click', async () => {
         const btn = $('#detectBtn');
         const label = $('#detectBtnText');
-        btn.disabled = true;
+        if (detecting) return;
+        setBusy(btn, true);
         label.textContent = t('detecting');
         detecting = true;
+        clearLocalError('detect');
         clearLocatingNote();
         try {
             const r = await DetectLocation();
-            if (r.error) {
-                $('#noteErrorText').textContent = r.error;
-                $('#noteError').classList.add('is-on');
+            if (r && r.error) {
+                setLocalError('detect', 'detectFailed', r.error);
             } else {
-                $('#noteError').classList.remove('is-on');
-                clearLocatingNote();
+                clearLocalError('detect');
                 toast(t('saved'));
             }
         } catch (e) {
-            $('#noteErrorText').textContent = String(e);
-            $('#noteError').classList.add('is-on');
+            console.error('DetectLocation failed', e);
+            setLocalError('detect', 'detectFailed', e);
         } finally {
             detecting = false;
-            btn.disabled = false;
+            clearLocatingNote();
+            setBusy(btn, false);
             label.textContent = t('detectNow');
-            await refresh();
+            renderErrorBanner();
+            await refreshState();
         }
     });
 
@@ -1407,32 +1879,90 @@ async function init() {
 
     // --- updater ----------------------------------------------------------
     $('#btnUpdate').addEventListener('click', async () => {
+        if (updateBusy) return;
         const state = updateInfo ? updateInfo.state : 'idle';
+        updateActionError = null;
         if (state === 'available') {
-            await DownloadUpdate();
+            updateBusy = 'download';
+            renderUpdate(updateInfo);
+            try {
+                await DownloadUpdate();
+            } catch (e) {
+                console.error('DownloadUpdate failed', e);
+                updateActionError = { key: 'updateActionFailed', text: rawError(e) };
+            } finally {
+                updateBusy = '';
+                await refreshUpdateInfo();
+                renderUpdate(updateInfo);
+            }
         } else if (state === 'ready') {
-            await InstallUpdate();
+            updateBusy = 'install';
+            renderUpdate(updateInfo);
+            let started = false;
+            try {
+                await InstallUpdate();
+                started = true;
+            } catch (e) {
+                console.error('InstallUpdate failed', e);
+                updateActionError = { key: 'updateActionFailed', text: rawError(e) };
+            } finally {
+                if (started) {
+                    // Keep the button disabled until the event or process exit:
+                    // there is no safe second "install" click while handing off
+                    // to the installer helper.
+                    updateInfo = Object.assign({}, updateInfo || {}, { state: 'installing' });
+                    renderUpdate(updateInfo);
+                } else {
+                    updateBusy = '';
+                    await refreshUpdateInfo();
+                    renderUpdate(updateInfo);
+                }
+            }
         } else {
-            const btn = $('#btnUpdate');
-            btn.disabled = true;
+            updateBusy = 'check';
+            renderUpdate(updateInfo);
             try {
                 const info = await CheckForUpdate();
+                updateEventEpoch++;
+                updateInfo = info;
                 renderUpdate(info);
             } catch (e) {
                 console.error('CheckForUpdate failed', e);
+                updateActionError = { key: 'updateActionFailed', text: rawError(e) };
+                await refreshUpdateInfo();
             } finally {
-                btn.disabled = false;
+                updateBusy = '';
+                renderUpdate(updateInfo);
             }
         }
     });
-    EventsOn('update:changed', (info) => renderUpdate(info));
+    EventsOn('update:changed', (info) => {
+        updateEventEpoch++;
+        updateInfo = info;
+        renderUpdate(info);
+    });
 
     // --- window controls --------------------------------------------------
     $('#btnMin').addEventListener('click', () => WindowMinimise());
     $('#btnMax').addEventListener('click', () => { WindowToggleMaximise(); setTimeout(updateMaxIcon, 150); });
-    $('#btnClose').addEventListener('click', () => {
+    $('#btnClose').addEventListener('click', async () => {
+        const btn = $('#btnClose');
+        btn.disabled = true;
+        try {
+            // Every UI change is already in this serialized chain (change fires
+            // before click when focus leaves an edited field); wait for it to
+            // land before the webview may be destroyed.
+            for (;;) {
+                const chain = commitChain;
+                await chain;
+                if (chain === commitChain) break;
+            }
+        } catch (e) {
+            console.error('flush before close failed', e);
+        }
         if (cfg && cfg.closeToTray) WindowHide();
         else Quit();
+        btn.disabled = false;
     });
     $('#tbDrag').addEventListener('dblclick', () => { WindowToggleMaximise(); setTimeout(updateMaxIcon, 150); });
     window.addEventListener('resize', updateMaxIcon);

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"sync"
 	"syscall"
 	"time"
@@ -25,13 +26,28 @@ const (
 	dwmwaSystemBackdropType     = 38
 )
 
+// appWindowClassName is the Win32 window class of this app's main (Wails)
+// window. Wails' default class "wailsWindow" is shared by every Wails v2
+// application on the machine, so looking a window up by class alone could
+// hand us (and let us modify with DWM/SetWindowPos) another app's window. A
+// unique class plus a PID check in findAppWindow makes that impossible.
+const appWindowClassName = "AutoDarkModeWailsWindow"
+
 var (
 	backdropUser32 = syscall.NewLazyDLL("user32.dll")
 	backdropDwmapi = syscall.NewLazyDLL("dwmapi.dll")
+	backdropKern32 = syscall.NewLazyDLL("kernel32.dll")
 
-	procFindWindowW           = backdropUser32.NewProc("FindWindowW")
-	procDwmSetWindowAttribute = backdropDwmapi.NewProc("DwmSetWindowAttribute")
-	procSetWindowPos          = backdropUser32.NewProc("SetWindowPos")
+	procFindWindowW              = backdropUser32.NewProc("FindWindowW")
+	procDwmSetWindowAttribute    = backdropDwmapi.NewProc("DwmSetWindowAttribute")
+	procSetWindowPos             = backdropUser32.NewProc("SetWindowPos")
+	procGetWindowThreadProcessId = backdropUser32.NewProc("GetWindowThreadProcessId")
+
+	// Availability probes for the Acrylic material. All are best-effort: an
+	// unexpected API failure simply leaves the DwmSetWindowAttribute result in
+	// charge.
+	procSystemParametersInfoW = backdropUser32.NewProc("SystemParametersInfoW")
+	procGetSystemPowerStatus  = backdropKern32.NewProc("GetSystemPowerStatus")
 )
 
 const (
@@ -39,7 +55,30 @@ const (
 	swpNoSize      = 0x0001
 	swpNoMove      = 0x0002
 	swpNoActivate  = 0x0010
+
+	smRemoteSession    = 0x1000 // SM_REMOTESESSION
+	spiGetHighContrast = 0x0042 // SPI_GETHIGHCONTRAST
+	highContrastOn     = 0x00000001
 )
+
+// highContrastW is HIGHCONTRASTW (cbSize, dwFlags, lpszDefaultScheme).
+type highContrastW struct {
+	cbSize            uint32
+	dwFlags           uint32
+	lpszDefaultScheme *uint16
+}
+
+// systemPowerStatusW is SYSTEM_POWER_STATUS. SystemStatusFlag is 1 while
+// Windows' battery saver is on — battery saver suspends transparency effects
+// without touching the EnableTransparency registry value.
+type systemPowerStatusW struct {
+	ACLineStatus        byte
+	BatteryFlag         byte
+	BatteryLifePercent  byte
+	SystemStatusFlag    byte
+	BatteryLifeTime     uint32
+	BatteryFullLifeTime uint32
+}
 
 var (
 	backdropMu   sync.RWMutex
@@ -58,6 +97,34 @@ func setBackdrop(kind string) {
 	backdropMu.Lock()
 	backdropKind = kind
 	backdropMu.Unlock()
+}
+
+// backdropAllowed reports whether the Acrylic material can be expected to be
+// painted. Remote sessions, high-contrast themes and battery saver suppress
+// DWM materials even though DwmSetWindowAttribute still returns S_OK and the
+// EnableTransparency registry value may still be 1. In those cases reporting
+// "acrylic" would leave the UI transparent without any material behind it.
+func backdropAllowed(transparency, remoteSession, highContrast, batterySaver bool) bool {
+	return transparency && !remoteSession && !highContrast && !batterySaver
+}
+
+func remoteSessionActive() bool {
+	r, _, _ := procGetSystemMetrics.Call(smRemoteSession)
+	return r != 0
+}
+
+func highContrastActive() bool {
+	var hc highContrastW
+	hc.cbSize = uint32(unsafe.Sizeof(hc))
+	r, _, _ := procSystemParametersInfoW.Call(spiGetHighContrast,
+		uintptr(unsafe.Sizeof(hc)), uintptr(unsafe.Pointer(&hc)), 0)
+	return r != 0 && hc.dwFlags&highContrastOn != 0
+}
+
+func batterySaverActive() bool {
+	var ps systemPowerStatusW
+	r, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&ps)))
+	return r != 0 && ps.SystemStatusFlag != 0
 }
 
 // probeWindowBackdrop waits for the Wails window to exist, applies the
@@ -81,8 +148,13 @@ func probeWindowBackdrop(a *App) {
 			procDwmSetWindowAttribute.Call(h, dwmwaWindowCornerPreference,
 				uintptr(unsafe.Pointer(&corner)), unsafe.Sizeof(corner))
 
+			transparency := transparencyEnabled()
+			remote := remoteSessionActive()
+			highContrast := highContrastActive()
+			batterySaver := batterySaverActive()
+
 			kind := "none"
-			if transparencyEnabled() {
+			if backdropAllowed(transparency, remote, highContrast, batterySaver) {
 				bd := int32(3) // DWMSBT_TRANSIENTWINDOW (Acrylic)
 				hr, _, _ := procDwmSetWindowAttribute.Call(h, dwmwaSystemBackdropType,
 					uintptr(unsafe.Pointer(&bd)), unsafe.Sizeof(bd))
@@ -92,7 +164,8 @@ func probeWindowBackdrop(a *App) {
 			}
 			setBackdrop(kind)
 			applyBackdropTheme(currentThemeIsDark())
-			diagLog("ui: backdrop=%s transparency=%v", kind, transparencyEnabled())
+			diagLog("ui: backdrop=%s transparency=%v remote=%v highContrast=%v batterySaver=%v",
+				kind, transparency, remote, highContrast, batterySaver)
 			a.emitState()
 			return
 		}
@@ -119,13 +192,23 @@ func applyBackdropTheme(dark bool) {
 		uintptr(unsafe.Pointer(&v)), unsafe.Sizeof(v))
 }
 
+// findAppWindow returns this process's Wails main window. The unique class is
+// tried first; the generic Wails class is only a fallback for the unlikely
+// case where the WindowClassName option was not applied. Either way the window
+// must belong to the current process, so another Wails application can never
+// be picked up.
 func findAppWindow() uintptr {
-	cls, err := syscall.UTF16PtrFromString("wailsWindow")
-	if err != nil {
-		return 0
+	pid := uint32(os.Getpid())
+	for _, cls := range []string{appWindowClassName, "wailsWindow"} {
+		for _, h := range findWindowsOfClass(cls) {
+			var owner uint32
+			procGetWindowThreadProcessId.Call(h, uintptr(unsafe.Pointer(&owner)))
+			if owner == pid {
+				return h
+			}
+		}
 	}
-	h, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
-	return h
+	return 0
 }
 
 // transparencyEnabled mirrors Settings > Personalization > Colors >

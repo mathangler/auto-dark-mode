@@ -1,5 +1,6 @@
 # build outputs
 build/bin
+/autodark.exe
 build/windows/installer/tmp
 frontend/dist/*
 !frontend/dist/.gitkeep

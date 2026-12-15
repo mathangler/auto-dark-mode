@@ -10,7 +10,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 )
 
@@ -41,8 +40,18 @@ var (
 	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
 	procGetCursorPos        = user32.NewProc("GetCursorPos")
 	procLoadImage           = user32.NewProc("LoadImageW")
+	procDestroyIcon         = user32.NewProc("DestroyIcon")
 	procGetModuleHandle     = kernel.NewProc("GetModuleHandleW")
 	procShellNotifyIcon     = shell32.NewProc("Shell_NotifyIconW")
+
+	// Explorer broadcasts the registered "TaskbarCreated" message whenever
+	// the notification area is (re)created. Without handling it, every icon
+	// is gone after an Explorer restart and never comes back.
+	procRegisterWindowMessage = user32.NewProc("RegisterWindowMessageW")
+	procSetTimer              = user32.NewProc("SetTimer")
+	procKillTimer             = user32.NewProc("KillTimer")
+	// Shared with backdrop.go (DPI/remote-session probes).
+	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
 
 	// Despite the "Power" prefix these are USER functions exported by
 	// user32.dll (they deliver WM_POWERBROADCAST to a window handle). The
@@ -57,12 +66,13 @@ var (
 const (
 	IMAGE_ICON      = 0x00000001
 	LR_LOADFROMFILE = 0x00000010
-	LR_DEFAULTSIZE  = 0x00000040
 
 	WM_USER           = 0x0400
+	WM_TIMER          = 0x0113
 	WM_RBUTTONUP      = 0x0205
 	WM_LBUTTONUP      = 0x0202
 	WM_POWERBROADCAST = 0x0218
+	WM_APP            = 0x8000
 
 	NIM_ADD     = 0x00000000
 	NIM_MODIFY  = 0x00000001
@@ -80,6 +90,24 @@ const (
 	TPM_BOTTOMALIGN = 0x00000020
 	TPM_RETURNCMD   = 0x00000100
 	TPM_NONOTIFY    = 0x00000080
+
+	SM_CXSMICON = 49
+	SM_CYSMICON = 50
+)
+
+// trayWindowClass is both the class and the window title of the hidden tray
+// window. instance.go looks it up (by both fields) to signal a second launch.
+const trayWindowClass = "AutoDarkModeTray"
+
+const (
+	// trayMsgActivate is posted by a second instance to ask this instance to
+	// show its window (see signalExistingInstance / requestShowWindow).
+	trayMsgActivate = WM_APP + 1
+	// trayRetryTimerID / trayRetryDelayMs drive the NIM_ADD retry timer: at
+	// login Explorer's notification area may not be ready yet, and it can be
+	// recreated at any time, so a failed add must never be given up on.
+	trayRetryTimerID = 1
+	trayRetryDelayMs = 2000
 )
 
 // Power events. WM_POWERBROADCAST reports resumption through several
@@ -160,13 +188,23 @@ type powerBroadcastSetting struct {
 }
 
 // Tray state shared between the run loop, the watchdog and the app.
+//
+// trayIconMu guards the handles below AND serialises every Shell_NotifyIcon
+// call: syncTrayIcon runs on arbitrary goroutines (theme switches, ticker) and
+// may have to fall back to NIM_ADD, so add/modify/delete must never interleave.
 var (
 	trayHwnd   windows.Handle
+	trayAdded  bool
 	trayUID    uint32 = 1
 	app        *App
 	sunIcon    windows.Handle
 	moonIcon   windows.Handle
-	trayIconMu sync.Mutex // guards NIM_MODIFY calls
+	trayIconMu sync.Mutex
+
+	// taskbarCreatedMessage is RegisterWindowMessageW("TaskbarCreated").
+	// Written on the tray thread before its message loop starts and read only
+	// from trayWndProc (same thread).
+	taskbarCreatedMessage uint32
 )
 
 // Modern Standby (S0 low-power idle) wakes without any PBT_APMRESUME* event;
@@ -190,7 +228,31 @@ var (
 
 // trayWndProc is the hidden window procedure that receives tray callbacks.
 func trayWndProc(hwnd, message, wParam, lParam uintptr) uintptr {
-	switch uint32(message) {
+	m := uint32(message)
+	if taskbarCreatedMessage != 0 && m == taskbarCreatedMessage {
+		// Explorer (re)started. The notification area forgot every icon; the
+		// old NIM_MODIFY calls will fail until we add ours again.
+		diagLog("tray: TaskbarCreated received -> re-adding the tray icon")
+		trayIconMu.Lock()
+		trayAdded = false
+		trayIconMu.Unlock()
+		ensureTrayIcon()
+		return 0
+	}
+	switch m {
+	case trayMsgActivate:
+		// A second launch asked us to come to the front. requestShowWindow is
+		// safe here: it only uses the Wails runtime once startup has finished
+		// (appReady) and otherwise falls back to plain Win32.
+		requestShowWindow(app)
+		return 0
+	case WM_TIMER:
+		if wParam == trayRetryTimerID {
+			// Explorer was not ready (or restarted) when we last tried to add
+			// the icon; keep retrying until Shell_NotifyIcon(NIM_ADD) succeeds.
+			ensureTrayIcon()
+			return 0
+		}
 	case WM_USER + 1: // tray icon callback message
 		ev := uint32(lParam & 0xffff)
 		if ev == WM_RBUTTONUP || ev == WM_LBUTTONUP {
@@ -198,6 +260,11 @@ func trayWndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		}
 		return 0
 	case WM_POWERBROADCAST:
+		if !appReady.Load() {
+			// startup has not loaded the config yet; arming a wake apply here
+			// would work from a zero Config (and app.ctx may still be nil).
+			return 0
+		}
 		switch uint32(wParam) {
 		case PBT_APMRESUMECRITICAL, PBT_APMRESUMESUSPEND, PBT_APMRESUMESTANDBY,
 			PBT_APMRESUMEHYBRID, PBT_APMRESUMEAUTOMATIC:
@@ -311,56 +378,140 @@ func writeTempIcon(data []byte, name string) (string, error) {
 	return path, nil
 }
 
-// loadHICON loads an .ico file as a small icon handle.
+// loadHICON loads an .ico file at the system small-icon size. The process is
+// per-monitor-v2 DPI aware, so the notification area asks for a DPI-scaled
+// small icon (e.g. 24x24 at 150%); a hard-coded 16x16 icon gets upscaled and
+// looks blurry.
 func loadHICON(path string) windows.Handle {
 	ptr, _ := windows.UTF16PtrFromString(path)
+	cx := int32(16)
+	cy := int32(16)
+	if r, _, _ := procGetSystemMetrics.Call(SM_CXSMICON); int32(r) > 0 {
+		cx = int32(r)
+	}
+	if r, _, _ := procGetSystemMetrics.Call(SM_CYSMICON); int32(r) > 0 {
+		cy = int32(r)
+	}
 	h, _, _ := procLoadImage.Call(
-		0, uintptr(unsafe.Pointer(ptr)), IMAGE_ICON, 16, 16, LR_LOADFROMFILE|LR_DEFAULTSIZE)
+		0, uintptr(unsafe.Pointer(ptr)), IMAGE_ICON, uintptr(cx), uintptr(cy), LR_LOADFROMFILE)
 	return windows.Handle(h)
 }
 
 // loadTrayIcons loads both themed icons, retrying transient temp-file errors
 // so a failed write can't leave one icon unloaded (which would freeze the tray
-// on the wrong theme).
-func loadTrayIcons() {
-	for attempt := 0; attempt < 3 && (sunIcon == 0 || moonIcon == 0); attempt++ {
-		if sunIcon == 0 {
+// on the wrong theme). Returns the loaded handles (0 for a missing icon); the
+// caller publishes them under trayIconMu.
+func loadTrayIcons() (sun, moon windows.Handle) {
+	for attempt := 0; attempt < 3 && (sun == 0 || moon == 0); attempt++ {
+		if sun == 0 {
 			if p, err := writeTempIcon(sunIconBytes, "autodark_sun.ico"); err == nil {
-				sunIcon = loadHICON(p)
+				sun = loadHICON(p)
 			}
 		}
-		if moonIcon == 0 {
+		if moon == 0 {
 			if p, err := writeTempIcon(moonIconBytes, "autodark_moon.ico"); err == nil {
-				moonIcon = loadHICON(p)
+				moon = loadHICON(p)
 			}
 		}
-		if sunIcon != 0 && moonIcon != 0 {
-			return
+		if sun != 0 && moon != 0 {
+			break
 		}
-		time.Sleep(300 * time.Millisecond)
+		if attempt < 2 {
+			time.Sleep(300 * time.Millisecond)
+		}
 	}
+	return
 }
 
-// currentTrayIcon picks the icon matching the current OS theme.
-func currentTrayIcon() windows.Handle {
-	if currentThemeIsDark() {
-		return moonIcon
+// pickTrayIcon picks the icon matching dark/light. It falls back to the other
+// icon if only one of them could be loaded, so a single failed load does not
+// mean an invisible tray icon. Pure, so the fallback is unit-tested.
+func pickTrayIcon(dark bool, sun, moon windows.Handle) windows.Handle {
+	if dark {
+		if moon != 0 {
+			return moon
+		}
+		return sun
 	}
-	return sunIcon
+	if sun != 0 {
+		return sun
+	}
+	return moon
+}
+
+// trayIconForLocked is pickTrayIcon applied to the published icon handles.
+// Callers hold trayIconMu.
+func trayIconForLocked(dark bool) windows.Handle {
+	return pickTrayIcon(dark, sunIcon, moonIcon)
+}
+
+// scheduleTrayRetryLocked arms the retry timer on the tray window. SetTimer is
+// associated with the window's thread, whose loop the tray goroutine pumps;
+// re-arming with the same ID just resets the interval. Callers hold trayIconMu
+// and have ensured trayHwnd != 0.
+func scheduleTrayRetryLocked() {
+	procSetTimer.Call(uintptr(trayHwnd), trayRetryTimerID, trayRetryDelayMs, 0)
+}
+
+// addTrayIconLocked adds the icon to the notification area. On failure it arms
+// a retry timer (Explorer may still be starting, or the notification area may
+// be about to be recreated) — a failed NIM_ADD is never final. Callers hold
+// trayIconMu; use ensureTrayIcon from outside.
+func addTrayIconLocked() bool {
+	if trayHwnd == 0 {
+		return false
+	}
+	hIcon := trayIconForLocked(currentThemeIsDark())
+	if hIcon == 0 {
+		// Icons not loaded (yet); keep trying too.
+		scheduleTrayRetryLocked()
+		return false
+	}
+	var nid = notifyIconData{
+		cbSize:           uint32(unsafe.Sizeof(notifyIconData{})),
+		hWnd:             trayHwnd,
+		uID:              trayUID,
+		uFlags:           NIF_MESSAGE | NIF_ICON | NIF_TIP,
+		uCallbackMessage: WM_USER + 1,
+		hIcon:            hIcon,
+	}
+	tip, _ := windows.UTF16FromString("Auto Dark Mode")
+	copy(nid.szTip[:], tip)
+	ok, _, _ := procShellNotifyIcon.Call(NIM_ADD, uintptr(unsafe.Pointer(&nid)))
+	if ok != 0 {
+		trayAdded = true
+		procKillTimer.Call(uintptr(trayHwnd), trayRetryTimerID)
+		return true
+	}
+	trayAdded = false
+	scheduleTrayRetryLocked()
+	return false
+}
+
+// ensureTrayIcon adds the icon unless it is already present. Idempotent; safe
+// from any goroutine. Called after startup, on the retry timer, and after
+// Explorer broadcasts TaskbarCreated.
+func ensureTrayIcon() {
+	trayIconMu.Lock()
+	defer trayIconMu.Unlock()
+	if trayAdded {
+		return
+	}
+	addTrayIconLocked()
 }
 
 // syncTrayIcon makes the tray icon match the given theme via NIM_MODIFY.
-// Safe to call from any goroutine.
+// Safe to call from any goroutine. If NIM_MODIFY fails the shell no longer
+// knows the icon (Explorer restarted and the TaskbarCreated broadcast was
+// missed, for example), so it resets the "added" state and falls back to
+// NIM_ADD.
 func syncTrayIcon(dark bool) {
 	trayIconMu.Lock()
 	defer trayIconMu.Unlock()
 	if trayHwnd == 0 {
 		return
 	}
-	hIcon := sunIcon
-	if dark {
-		hIcon = moonIcon
-	}
+	hIcon := trayIconForLocked(dark)
 	if hIcon == 0 {
 		return
 	}
@@ -371,7 +522,23 @@ func syncTrayIcon(dark bool) {
 		uFlags: NIF_ICON,
 		hIcon:  hIcon,
 	}
-	procShellNotifyIcon.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&nid)))
+	ok, _, _ := procShellNotifyIcon.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&nid)))
+	if ok == 0 {
+		trayAdded = false
+		addTrayIconLocked()
+	}
+}
+
+// registerTaskbarCreatedMessage resolves the registered message Explorer
+// broadcasts when the taskbar is (re)created. Called once on the tray thread
+// before the message loop starts.
+func registerTaskbarCreatedMessage() {
+	name, err := windows.UTF16PtrFromString("TaskbarCreated")
+	if err != nil {
+		return
+	}
+	r, _, _ := procRegisterWindowMessage.Call(uintptr(unsafe.Pointer(name)))
+	taskbarCreatedMessage = uint32(r)
 }
 
 // trayRun runs the tray on its own goroutine with a dedicated message loop.
@@ -384,7 +551,7 @@ func trayRun(appRef *App) {
 	app = appRef
 
 	hinst, _, _ := procGetModuleHandle.Call(0)
-	clsName, _ := windows.UTF16PtrFromString("AutoDarkModeTray")
+	clsName, _ := windows.UTF16PtrFromString(trayWindowClass)
 	var wc = wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   trayWndProcCallback,
@@ -397,29 +564,37 @@ func trayRun(appRef *App) {
 		0, uintptr(unsafe.Pointer(clsName)), uintptr(unsafe.Pointer(clsName)),
 		0, 0, 0, 0, 0, 0, 0, hinst, 0)
 	if hwnd == 0 {
+		diagLog("tray: CreateWindowExW failed; no tray icon will be shown")
 		return
 	}
+	trayIconMu.Lock()
 	trayHwnd = windows.Handle(hwnd)
-	registerPowerNotifications(trayHwnd)
+	trayIconMu.Unlock()
+
+	registerTaskbarCreatedMessage()
+	registerPowerNotifications(windows.Handle(hwnd))
 
 	// Load both theme icons (with retry so a transient temp-file failure can't
-	// freeze the tray on the wrong icon).
-	loadTrayIcons()
-	if sunIcon == 0 && moonIcon == 0 {
+	// freeze the tray on the wrong icon), then publish them under the lock.
+	sun, moon := loadTrayIcons()
+	trayIconMu.Lock()
+	sunIcon, moonIcon = sun, moon
+	trayIconMu.Unlock()
+	if sun == 0 && moon == 0 {
+		diagLog("tray: could not load any tray icon; giving up on the tray")
+		unregisterPowerNotifications()
+		trayIconMu.Lock()
+		trayHwnd = 0
+		trayIconMu.Unlock()
+		procDestroyWindow.Call(hwnd)
 		return
 	}
 
-	var nid = notifyIconData{
-		cbSize:           uint32(unsafe.Sizeof(notifyIconData{})),
-		hWnd:             windows.Handle(hwnd),
-		uID:              trayUID,
-		uFlags:           NIF_MESSAGE | NIF_ICON | NIF_TIP,
-		uCallbackMessage: WM_USER + 1,
-		hIcon:            currentTrayIcon(),
-	}
-	tip, _ := windows.UTF16FromString("Auto Dark Mode")
-	copy(nid.szTip[:], tip)
-	procShellNotifyIcon.Call(NIM_ADD, uintptr(unsafe.Pointer(&nid)))
+	// Add the icon now. If the notification area is not ready yet (common at
+	// login), addTrayIconLocked arms the retry timer and the message loop
+	// below will keep trying. appReady (set by main.go after app.startup)
+	// triggers another attempt via ensureTrayIcon.
+	ensureTrayIcon()
 
 	// Watchdog: the app pushes syncTrayIcon on every theme apply; this loop is
 	// a fallback for external theme changes and periodically re-asserts the
@@ -458,12 +633,39 @@ func trayRun(appRef *App) {
 	close(done)
 	unregisterPowerNotifications()
 
-	procShellNotifyIcon.Call(NIM_DELETE, uintptr(unsafe.Pointer(&nid)))
+	trayIconMu.Lock()
+	if trayAdded {
+		var nid = notifyIconData{
+			cbSize: uint32(unsafe.Sizeof(notifyIconData{})),
+			hWnd:   windows.Handle(hwnd),
+			uID:    trayUID,
+		}
+		procShellNotifyIcon.Call(NIM_DELETE, uintptr(unsafe.Pointer(&nid)))
+		trayAdded = false
+	}
+	procKillTimer.Call(hwnd, trayRetryTimerID)
+	oldSun, oldMoon := sunIcon, moonIcon
+	sunIcon, moonIcon = 0, 0
+	trayHwnd = 0
+	trayIconMu.Unlock()
+	if oldSun != 0 {
+		procDestroyIcon.Call(uintptr(oldSun))
+	}
+	if oldMoon != 0 {
+		procDestroyIcon.Call(uintptr(oldMoon))
+	}
 	procDestroyWindow.Call(hwnd)
 }
 
 // showTrayMenu builds and shows the context menu at the cursor position.
 func showTrayMenu(hwnd windows.Handle) {
+	if app == nil || !appReady.Load() {
+		// app.startup has not loaded the config or set the Wails context yet.
+		// Building the menu/acting on items now would see a zero Config and
+		// could persist it over the user's real settings, or call the Wails
+		// runtime with a nil context. Ignore clicks until startup is done.
+		return
+	}
 	procSetForegroundWindow.Call(uintptr(hwnd))
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
@@ -511,8 +713,7 @@ func showTrayMenu(hwnd windows.Handle) {
 	case actionAuto:
 		app.setManualTheme("auto", true)
 	case actionQuit:
-		forceExit = true
-		runtime.Quit(app.ctx)
+		app.requestQuit()
 		procPostQuitMessage.Call(0)
 	}
 }

@@ -33,6 +33,13 @@ type LocationResult struct {
 	Name   string  `json:"name"`
 	NameZh string  `json:"nameZh,omitempty"`
 	Error  string  `json:"error,omitempty"`
+	// pending is true only while the first automatic probe is still running
+	// and there is no cached/previous fix to answer with. It is internal: the
+	// frontend contract (LocationResult's JSON shape plus "no position yet
+	// means Error") must not gain fields. Scheduler/tick use it to distinguish
+	// "still resolving" from a real failure, so a probe in progress is never
+	// reported through State.LastError.
+	pending bool
 }
 
 var cities = []City{
@@ -447,8 +454,11 @@ func locateByGPS(ctx context.Context) (LocationResult, error) {
 // auto tries GPS (requesting permission), then IP geolocation, then reports a
 // clear "set it manually" message. manual and city read directly from config.
 // Caller is responsible for caching the "auto" result.
-func (a *App) resolveLocation() LocationResult {
-	cfg := a.cfg
+//
+// cfg is an explicit snapshot (taken under a.mu by the caller): reading a.cfg
+// here from the background goroutine raced with SaveConfig and could mix the
+// old source with new coordinates.
+func (a *App) resolveLocation(cfg Config) LocationResult {
 	lang := effectiveLang(cfg)
 	ctx := context.Background()
 	switch cfg.LocationSource {
@@ -521,11 +531,9 @@ func saveLocationCache(r LocationResult) {
 	if err != nil {
 		return
 	}
-	p := locationCachePath()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return
-	}
-	_ = os.WriteFile(p, b, 0o644)
+	// Atomic: a crash during the write must not leave a truncated cache that
+	// loadLocationCache would silently ignore (forcing another slow probe).
+	_ = writeFileAtomic(locationCachePath(), b, 0o644)
 }
 
 // coordJumpDegrees returns the straight-line distance between two fixes in
